@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Confined cache subdirectory strictly for verified downloaded update APKs -->
+    <cache-path
+        name="shotbin_updates"
+        path="updates/" />
+</paths>

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Bold screenshot viewfinder corners centered inside 66dp safe zone (21..87) -->
+    <path
+        android:fillColor="#FFF7F6F2"
+        android:pathData="M27,42 L27,31 C27,28.8 28.8,27 31,27 L42,27 L42,33 L33,33 L33,42 Z" />
+    <path
+        android:fillColor="#FFF7F6F2"
+        android:pathData="M66,27 L77,27 C79.2,27 81,28.8 81,31 L81,42 L75,42 L75,33 L66,33 Z" />
+    <path
+        android:fillColor="#FFF7F6F2"
+        android:pathData="M27,66 L33,66 L33,75 L42,75 L42,81 L31,81 C28.8,81 27,79.2 27,77 Z" />
+    <path
+        android:fillColor="#FFF7F6F2"
+        android:pathData="M75,66 L81,66 L81,77 C81,79.2 79.2,81 77,81 L66,81 L66,75 L75,75 Z" />
+    <!-- Central electric coral timer / countdown badge -->
+    <path
+        android:fillColor="#FFE85D3F"
+        android:pathData="M54,37 C63.4,37 71,44.6 71,54 C71,63.4 63.4,71 54,71 C44.6,71 37,63.4 37,54 C37,44.6 44.6,37 54,37 Z" />
+    <!-- Crisp clock hands inside coral disc -->
+    <path
+        android:fillColor="#FF151922"
+        android:pathData="M52,44 L56,44 L56,53.2 L62.5,57 L60.5,60.4 L52,55.5 Z" />
+</vector>

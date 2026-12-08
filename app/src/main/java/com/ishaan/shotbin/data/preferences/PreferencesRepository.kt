@@ -1,0 +1,458 @@
+package com.ishaan.shotbin.data.preferences
+
+import android.content.Context
+import androidx.compose.runtime.Immutable
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.ishaan.shotbin.domain.CustomPathValidationResult
+import com.ishaan.shotbin.domain.DetectionWatermarkState
+import com.ishaan.shotbin.domain.FolderMatcher
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.shotBinDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "shotbin_preferences"
+)
+
+enum class DeletionMode {
+    /** Uses Android MediaStore.createTrashRequest (30-day system undo recovery). */
+    MOVE_TO_TRASH,
+    /** Uses Android MediaStore.createDeleteRequest (permanent deletion after confirmation). */
+    PERMANENT_DELETE
+}
+
+enum class ItemsDeletedCountingRule(
+    val label: String,
+    val description: String
+) {
+    /** Counts an item toward Items Deleted once confirmed moved to Android Trash (default). */
+    ON_ANDROID_TRASH(
+        label = "When moved to Android Trash",
+        description = "Items count as deleted once confirmed moved to Android Trash. Storage Reclaimed still counts only permanent removal."
+    ),
+    /** Counts an item toward Items Deleted only after confirmed permanent deletion. */
+    ON_PERMANENT_DELETE(
+        label = "Only after permanent deletion",
+        description = "Items count as deleted only after permanent removal is confirmed on your device."
+    )
+}
+
+enum class SwipeAction(val label: String) {
+    KEEP("Keep"),
+    DELETE("Delete"),
+    CHANGE_TIMER("Change timer"),
+    NONE("Off")
+}
+
+enum class ThemePreset(
+    val displayName: String,
+    val subtitle: String,
+    val isDefault: Boolean = false,
+    val isDynamic: Boolean = false
+) {
+    LAVENDER_PULSE(
+        displayName = "Lavender Pulse",
+        subtitle = "Calm violet & soft lilac",
+        isDefault = true
+    ),
+    OCEAN_MIST(
+        displayName = "Ocean Mist",
+        subtitle = "Fresh teal & deep aqua"
+    ),
+    PEACH_EMBER(
+        displayName = "Peach Ember",
+        subtitle = "Warm terracotta & peach"
+    ),
+    SAKURA_BLOOM(
+        displayName = "Sakura Bloom",
+        subtitle = "Soft rose & muted berry"
+    ),
+    MINT_GROVE(
+        displayName = "Mint Grove",
+        subtitle = "Botanical sage & mint"
+    ),
+    SOLAR_CITRUS(
+        displayName = "Solar Citrus",
+        subtitle = "Golden amber & warm citrus"
+    ),
+    MATERIAL_YOU(
+        displayName = "Material You",
+        subtitle = "Matches your wallpaper",
+        isDynamic = true
+    );
+
+    companion object {
+        fun fromStoredValue(raw: String?): ThemePreset {
+            if (raw.isNullOrBlank()) return LAVENDER_PULSE
+            return runCatching { valueOf(raw) }.getOrDefault(LAVENDER_PULSE)
+        }
+    }
+}
+
+enum class ThemeMode(val label: String) {
+    SYSTEM("System"),
+    LIGHT("Light"),
+    DARK("Dark");
+
+    companion object {
+        fun fromStoredValue(raw: String?): ThemeMode {
+            if (raw.isNullOrBlank()) return SYSTEM
+            return runCatching { valueOf(raw) }.getOrDefault(SYSTEM)
+        }
+    }
+}
+
+@Immutable
+data class ThemePreferences(
+    val preset: ThemePreset = ThemePreset.LAVENDER_PULSE,
+    val mode: ThemeMode = ThemeMode.SYSTEM
+)
+
+enum class ViewMode(val label: String) {
+    LIST("List"),
+    GRID("Grid"),
+    SWIPE("Swipe")
+}
+
+object TimerPresets {
+    const val MIN_DURATION_MILLIS: Long = 60_000L
+    const val ONE_HOUR_MILLIS: Long = 60L * 60L * 1000L
+    const val TWENTY_FOUR_HOURS_MILLIS: Long = 24L * 60L * 60L * 1000L
+    const val SEVEN_DAYS_MILLIS: Long = 7L * 24L * 60L * 60L * 1000L
+
+    const val MAX_CUSTOM_DAYS = 90
+    const val MAX_CUSTOM_HOURS = 23
+    const val MAX_CUSTOM_MINUTES = 55
+    const val CUSTOM_MINUTE_STEP = 5
+
+    data class Preset(val label: String, val durationMillis: Long)
+
+    val standardPresets: List<Preset> = listOf(
+        Preset("1h", ONE_HOUR_MILLIS),
+        Preset("24h", TWENTY_FOUR_HOURS_MILLIS),
+        Preset("7d", SEVEN_DAYS_MILLIS)
+    )
+
+    fun formatDuration(durationMillis: Long): String {
+        val totalMinutes = (durationMillis / MIN_DURATION_MILLIS).coerceAtLeast(1L)
+        val days = totalMinutes / (60L * 24L)
+        val hours = (totalMinutes % (60L * 24L)) / 60L
+        val minutes = totalMinutes % 60L
+        return buildString {
+            if (days > 0) append("${days}d ")
+            if (hours > 0) append("${hours}h ")
+            if (minutes > 0 || (days == 0L && hours == 0L)) append("${minutes}m")
+        }.trim()
+    }
+}
+
+sealed interface CustomPathSaveOutcome {
+    data class Saved(val displayPath: String, val normalizedKey: String) : CustomPathSaveOutcome
+    data class Duplicate(val existingPath: String) : CustomPathSaveOutcome
+    data class Invalid(val reason: String) : CustomPathSaveOutcome
+    data class Failed(val reason: String) : CustomPathSaveOutcome
+}
+
+@Immutable
+data class UserPreferences(
+    val onboardingCompleted: Boolean = false,
+    val defaultTimerMillis: Long = TimerPresets.TWENTY_FOUR_HOURS_MILLIS,
+    val deletionMode: DeletionMode = DeletionMode.MOVE_TO_TRASH,
+    val itemsDeletedCountingRule: ItemsDeletedCountingRule = ItemsDeletedCountingRule.ON_ANDROID_TRASH,
+    val swipeRightAction: SwipeAction = SwipeAction.KEEP,
+    val swipeLeftAction: SwipeAction = SwipeAction.DELETE,
+    val themePreset: ThemePreset = ThemePreset.LAVENDER_PULSE,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val useDynamicColor: Boolean = false,
+    val customFolders: Set<String> = emptySet(),
+    val anonymousCrashDiagnosticsEnabled: Boolean = false,
+    val viewMode: ViewMode = ViewMode.LIST,
+    val popupCenterXFraction: Float? = null,
+    val popupCenterYFraction: Float? = null,
+    val baselineScanCompleted: Boolean = false,
+    val lastSuccessfulScanMillis: Long = 0L,
+    val highestKnownMediaStoreId: Long = 0L,
+    val inboxGuideDismissed: Boolean = false
+) {
+    val themePreferences: ThemePreferences
+        get() = ThemePreferences(preset = themePreset, mode = themeMode)
+
+    val hasSavedPopupPosition: Boolean
+        get() = popupCenterXFraction != null && popupCenterYFraction != null
+
+    val detectionWatermark: DetectionWatermarkState
+        get() = DetectionWatermarkState(
+            baselineCompleted = baselineScanCompleted,
+            lastSuccessfulScanMillis = lastSuccessfulScanMillis,
+            highestKnownMediaStoreId = highestKnownMediaStoreId
+        )
+}
+
+class PreferencesRepository(private val dataStore: DataStore<Preferences>) {
+
+    constructor(context: Context) : this(context.shotBinDataStore)
+
+    internal object Keys {
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
+        val DEFAULT_TIMER_MILLIS = longPreferencesKey("default_timer_millis")
+        val DELETION_MODE = stringPreferencesKey("deletion_mode")
+        val ITEMS_DELETED_COUNTING_RULE = stringPreferencesKey("items_deleted_counting_rule")
+        val SWIPE_RIGHT = stringPreferencesKey("swipe_right_action")
+        val SWIPE_LEFT = stringPreferencesKey("swipe_left_action")
+        val THEME_PRESET = stringPreferencesKey("theme_preset")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
+        val CUSTOM_FOLDERS = stringSetPreferencesKey("custom_folders")
+        val ANON_CRASH_DIAG = booleanPreferencesKey("anonymous_crash_diagnostics")
+        val VIEW_MODE = stringPreferencesKey("view_mode")
+        val POPUP_CENTER_X_FRACTION = floatPreferencesKey("popup_center_x_fraction")
+        val POPUP_CENTER_Y_FRACTION = floatPreferencesKey("popup_center_y_fraction")
+        val BASELINE_SCAN_COMPLETED = booleanPreferencesKey("baseline_scan_completed")
+        val LAST_SUCCESSFUL_SCAN_MILLIS = longPreferencesKey("last_successful_scan_millis")
+        val HIGHEST_KNOWN_MEDIA_STORE_ID = longPreferencesKey("highest_known_media_store_id")
+        val INBOX_GUIDE_DISMISSED = booleanPreferencesKey("inbox_guide_dismissed")
+    }
+
+    val preferencesFlow: Flow<UserPreferences> = dataStore.data.map { prefs ->
+        val resolvedPreset = resolveStoredThemePreset(
+            rawPreset = prefs[Keys.THEME_PRESET],
+            legacyDynamicFlag = prefs[Keys.USE_DYNAMIC_COLOR]
+        )
+        UserPreferences(
+            onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
+            defaultTimerMillis = (prefs[Keys.DEFAULT_TIMER_MILLIS]
+                ?: TimerPresets.TWENTY_FOUR_HOURS_MILLIS).coerceAtLeast(TimerPresets.MIN_DURATION_MILLIS),
+            deletionMode = prefs[Keys.DELETION_MODE]
+                ?.let { runCatching { DeletionMode.valueOf(it) }.getOrNull() }
+                ?: DeletionMode.MOVE_TO_TRASH,
+            itemsDeletedCountingRule = prefs[Keys.ITEMS_DELETED_COUNTING_RULE]
+                ?.let { runCatching { ItemsDeletedCountingRule.valueOf(it) }.getOrNull() }
+                ?: ItemsDeletedCountingRule.ON_ANDROID_TRASH,
+            swipeRightAction = prefs[Keys.SWIPE_RIGHT]
+                ?.let { runCatching { SwipeAction.valueOf(it) }.getOrNull() }
+                ?: SwipeAction.KEEP,
+            swipeLeftAction = prefs[Keys.SWIPE_LEFT]
+                ?.let { runCatching { SwipeAction.valueOf(it) }.getOrNull() }
+                ?: SwipeAction.DELETE,
+            themePreset = resolvedPreset,
+            themeMode = ThemeMode.fromStoredValue(prefs[Keys.THEME_MODE]),
+            useDynamicColor = resolvedPreset == ThemePreset.MATERIAL_YOU,
+            customFolders = prefs[Keys.CUSTOM_FOLDERS] ?: emptySet(),
+            anonymousCrashDiagnosticsEnabled = prefs[Keys.ANON_CRASH_DIAG] ?: false,
+            viewMode = prefs[Keys.VIEW_MODE]
+                ?.let { runCatching { ViewMode.valueOf(it) }.getOrNull() }
+                ?: ViewMode.LIST,
+            popupCenterXFraction = prefs[Keys.POPUP_CENTER_X_FRACTION]?.coerceIn(0f, 1f),
+            popupCenterYFraction = prefs[Keys.POPUP_CENTER_Y_FRACTION]?.coerceIn(0f, 1f),
+            baselineScanCompleted = prefs[Keys.BASELINE_SCAN_COMPLETED] ?: false,
+            lastSuccessfulScanMillis = prefs[Keys.LAST_SUCCESSFUL_SCAN_MILLIS] ?: 0L,
+            highestKnownMediaStoreId = prefs[Keys.HIGHEST_KNOWN_MEDIA_STORE_ID] ?: 0L,
+            inboxGuideDismissed = prefs[Keys.INBOX_GUIDE_DISMISSED] ?: false
+        )
+    }
+
+    val themePreferencesFlow: Flow<ThemePreferences> = preferencesFlow.map { it.themePreferences }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        dataStore.edit { it[Keys.ONBOARDING_COMPLETED] = completed }
+    }
+
+    suspend fun setDefaultTimerMillis(durationMillis: Long) {
+        dataStore.edit {
+            it[Keys.DEFAULT_TIMER_MILLIS] = durationMillis.coerceAtLeast(TimerPresets.MIN_DURATION_MILLIS)
+        }
+    }
+
+    suspend fun setDeletionMode(mode: DeletionMode) {
+        dataStore.edit { it[Keys.DELETION_MODE] = mode.name }
+    }
+
+    suspend fun setItemsDeletedCountingRule(rule: ItemsDeletedCountingRule) {
+        dataStore.edit { it[Keys.ITEMS_DELETED_COUNTING_RULE] = rule.name }
+    }
+
+    suspend fun setSwipeRightAction(action: SwipeAction) {
+        dataStore.edit { it[Keys.SWIPE_RIGHT] = action.name }
+    }
+
+    suspend fun setSwipeLeftAction(action: SwipeAction) {
+        dataStore.edit { it[Keys.SWIPE_LEFT] = action.name }
+    }
+
+    suspend fun setThemePreset(preset: ThemePreset) {
+        dataStore.edit { prefs ->
+            prefs[Keys.THEME_PRESET] = preset.name
+            prefs[Keys.USE_DYNAMIC_COLOR] = (preset == ThemePreset.MATERIAL_YOU)
+        }
+    }
+
+    suspend fun setThemeMode(mode: ThemeMode) {
+        dataStore.edit { it[Keys.THEME_MODE] = mode.name }
+    }
+
+    suspend fun setUseDynamicColor(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.USE_DYNAMIC_COLOR] = enabled
+            prefs[Keys.THEME_PRESET] = if (enabled) {
+                ThemePreset.MATERIAL_YOU.name
+            } else {
+                val current = prefs[Keys.THEME_PRESET]
+                    ?.let { runCatching { ThemePreset.valueOf(it) }.getOrNull() }
+                if (current != null && current != ThemePreset.MATERIAL_YOU) {
+                    current.name
+                } else {
+                    ThemePreset.LAVENDER_PULSE.name
+                }
+            }
+        }
+    }
+
+    suspend fun addCustomFolderValidated(folderPath: String): CustomPathSaveOutcome {
+        val validation = FolderMatcher.validateCustomPath(folderPath)
+        if (validation is CustomPathValidationResult.Invalid) {
+            return CustomPathSaveOutcome.Invalid(validation.reason)
+        }
+        val valid = validation as CustomPathValidationResult.Valid
+
+        return try {
+            var outcome: CustomPathSaveOutcome = CustomPathSaveOutcome.Saved(
+                displayPath = valid.displayPath,
+                normalizedKey = valid.normalizedKey
+            )
+            dataStore.edit { prefs ->
+                val current = prefs[Keys.CUSTOM_FOLDERS] ?: emptySet()
+                val existingMatch = current.firstOrNull {
+                    FolderMatcher.normalizePath(it) == valid.normalizedKey
+                }
+                if (existingMatch != null) {
+                    outcome = CustomPathSaveOutcome.Duplicate(existingMatch)
+                } else {
+                    prefs[Keys.CUSTOM_FOLDERS] = current + valid.displayPath
+                    outcome = CustomPathSaveOutcome.Saved(
+                        displayPath = valid.displayPath,
+                        normalizedKey = valid.normalizedKey
+                    )
+                }
+            }
+            outcome
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            CustomPathSaveOutcome.Failed("Unable to save folder path")
+        }
+    }
+
+    suspend fun addCustomFolder(folderPath: String) {
+        addCustomFolderValidated(folderPath)
+    }
+
+    suspend fun removeCustomFolder(folderPath: String) {
+        val targetNorm = FolderMatcher.normalizePath(folderPath)
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.CUSTOM_FOLDERS] ?: emptySet()
+            prefs[Keys.CUSTOM_FOLDERS] = current.filterNot {
+                it == folderPath || (targetNorm.isNotEmpty() && FolderMatcher.normalizePath(it) == targetNorm)
+            }.toSet()
+        }
+    }
+
+    suspend fun recordSuccessfulScanWatermark(
+        scanTimeMillis: Long,
+        highestObservedMediaId: Long
+    ) {
+        dataStore.edit { prefs ->
+            prefs[Keys.BASELINE_SCAN_COMPLETED] = true
+            val prevTime = prefs[Keys.LAST_SUCCESSFUL_SCAN_MILLIS] ?: 0L
+            prefs[Keys.LAST_SUCCESSFUL_SCAN_MILLIS] = maxOf(prevTime, scanTimeMillis)
+            val prevId = prefs[Keys.HIGHEST_KNOWN_MEDIA_STORE_ID] ?: 0L
+            if (highestObservedMediaId > prevId) {
+                prefs[Keys.HIGHEST_KNOWN_MEDIA_STORE_ID] = highestObservedMediaId
+            }
+        }
+    }
+
+    /**
+     * Advances the persisted watermark monotonically for a resolved live capture without ever
+     * prematurely marking the initial historical baseline as completed.
+     */
+    suspend fun advanceLiveWatermarkIfBaselined(
+        scanTimeMillis: Long,
+        resolvedMediaId: Long
+    ) {
+        dataStore.edit { prefs ->
+            if (prefs[Keys.BASELINE_SCAN_COMPLETED] != true) return@edit
+            val prevTime = prefs[Keys.LAST_SUCCESSFUL_SCAN_MILLIS] ?: 0L
+            prefs[Keys.LAST_SUCCESSFUL_SCAN_MILLIS] = maxOf(prevTime, scanTimeMillis)
+            val prevId = prefs[Keys.HIGHEST_KNOWN_MEDIA_STORE_ID] ?: 0L
+            if (resolvedMediaId > prevId) {
+                prefs[Keys.HIGHEST_KNOWN_MEDIA_STORE_ID] = resolvedMediaId
+            }
+        }
+    }
+
+    internal suspend fun resetDetectionWatermarkForTesting() {
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.BASELINE_SCAN_COMPLETED)
+            prefs.remove(Keys.LAST_SUCCESSFUL_SCAN_MILLIS)
+            prefs.remove(Keys.HIGHEST_KNOWN_MEDIA_STORE_ID)
+        }
+    }
+
+    suspend fun setAnonymousCrashDiagnostics(enabled: Boolean) {
+        dataStore.edit { it[Keys.ANON_CRASH_DIAG] = enabled }
+    }
+
+    suspend fun setViewMode(mode: ViewMode) {
+        dataStore.edit { it[Keys.VIEW_MODE] = mode.name }
+    }
+
+    suspend fun setPopupPosition(centerXFraction: Float, centerYFraction: Float) {
+        dataStore.edit { prefs ->
+            prefs[Keys.POPUP_CENTER_X_FRACTION] = centerXFraction.coerceIn(0f, 1f)
+            prefs[Keys.POPUP_CENTER_Y_FRACTION] = centerYFraction.coerceIn(0f, 1f)
+        }
+    }
+
+    suspend fun resetPopupPosition() {
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.POPUP_CENTER_X_FRACTION)
+            prefs.remove(Keys.POPUP_CENTER_Y_FRACTION)
+        }
+    }
+
+    suspend fun setInboxGuideDismissed(dismissed: Boolean) {
+        dataStore.edit { it[Keys.INBOX_GUIDE_DISMISSED] = dismissed }
+    }
+
+    companion object {
+        /**
+         * Resolves the stored [ThemePreset]:
+         * - If `theme_preset` is saved, parses it safely (falling back to [ThemePreset.LAVENDER_PULSE]
+         *   for invalid values).
+         * - On fresh installations (both keys absent), defaults to [ThemePreset.LAVENDER_PULSE].
+         * - On updates from older builds that only stored `use_dynamic_color`, preserves the user's
+         *   prior choice (`true` -> [ThemePreset.MATERIAL_YOU], `false` -> [ThemePreset.PEACH_EMBER]).
+         */
+        internal fun resolveStoredThemePreset(
+            rawPreset: String?,
+            legacyDynamicFlag: Boolean?
+        ): ThemePreset {
+            if (rawPreset != null) {
+                return ThemePreset.fromStoredValue(rawPreset)
+            }
+            return when (legacyDynamicFlag) {
+                true -> ThemePreset.MATERIAL_YOU
+                false -> ThemePreset.PEACH_EMBER
+                null -> ThemePreset.LAVENDER_PULSE
+            }
+        }
+    }
+}

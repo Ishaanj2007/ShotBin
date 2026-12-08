@@ -1,0 +1,1178 @@
+package com.ishaan.shotbin.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.CenterFocusStrong
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderCopy
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.ishaan.shotbin.BuildConfig
+import com.ishaan.shotbin.data.preferences.DeletionMode
+import com.ishaan.shotbin.data.preferences.ItemsDeletedCountingRule
+import com.ishaan.shotbin.data.preferences.SwipeAction
+import com.ishaan.shotbin.data.preferences.ThemeMode
+import com.ishaan.shotbin.data.preferences.ThemePreset
+import com.ishaan.shotbin.data.preferences.TimerPresets
+import com.ishaan.shotbin.data.preferences.UserPreferences
+import com.ishaan.shotbin.domain.CustomPathValidationResult
+import com.ishaan.shotbin.domain.FolderMatcher
+import com.ishaan.shotbin.platform.DetectionDiagnosticEvent
+import com.ishaan.shotbin.platform.MediaAccessLevel
+import com.ishaan.shotbin.ui.CustomPathFeedbackKind
+import com.ishaan.shotbin.ui.CustomPathUiState
+import com.ishaan.shotbin.ui.FolderSourceUiModel
+import com.ishaan.shotbin.ui.PermissionHealth
+import com.ishaan.shotbin.ui.UpdateUiState
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import com.ishaan.shotbin.ui.components.ConnectedGroupOption
+import com.ishaan.shotbin.ui.components.ExpressiveConnectedButtonGroup
+import com.ishaan.shotbin.ui.components.ShotBinCountPill
+import com.ishaan.shotbin.ui.components.ShotBinInsetDivider
+import com.ishaan.shotbin.ui.components.ShotBinSectionHeader
+import com.ishaan.shotbin.ui.components.ShotBinSurfaceCard
+import com.ishaan.shotbin.ui.components.ShotBinTokens
+import com.ishaan.shotbin.ui.components.ThemeGalleryGrid
+import com.ishaan.shotbin.ui.components.TimerPickerBottomSheet
+import com.ishaan.shotbin.ui.theme.LocalShotBinColors
+import com.ishaan.shotbin.ui.theme.TimerMonoStyle
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun SettingsScreen(
+    preferences: UserPreferences,
+    permissionHealth: PermissionHealth,
+    onNavigateBack: () -> Unit,
+    onSetDefaultTimer: (Long) -> Unit,
+    onSetDeletionMode: (DeletionMode) -> Unit,
+    onSetSwipeRight: (SwipeAction) -> Unit,
+    onSetSwipeLeft: (SwipeAction) -> Unit,
+    onSetThemeMode: (ThemeMode) -> Unit,
+    onSetDynamicColor: (Boolean) -> Unit = {},
+    onAddCustomFolder: (String) -> Unit,
+    onRemoveCustomFolder: (String) -> Unit,
+    onSetAnonymousCrashDiag: (Boolean) -> Unit,
+    onRequestMediaPermission: () -> Unit,
+    onRequestNotificationPermission: () -> Unit,
+    onOpenOverlaySettings: () -> Unit,
+    onTestPopup: () -> Unit,
+    onScanNow: () -> Unit,
+    folderSources: List<FolderSourceUiModel> = emptyList(),
+    onSetItemsDeletedCountingRule: (ItemsDeletedCountingRule) -> Unit = {},
+    onOpenManageSources: () -> Unit = {},
+    onSetThemePreset: (ThemePreset) -> Unit = { preset ->
+        onSetDynamicColor(preset == ThemePreset.MATERIAL_YOU)
+    },
+    updateState: UpdateUiState = UpdateUiState(),
+    onOpenAbout: () -> Unit = {},
+    detectionDiagnostics: List<DetectionDiagnosticEvent> = emptyList(),
+    pendingDecisionQueueCount: Int = 0,
+    onResetPopupPosition: () -> Unit = {},
+    onClearDetectionDiagnostics: () -> Unit = {},
+    customPathState: CustomPathUiState = CustomPathUiState(),
+    onClearCustomPathFeedback: () -> Unit = {}
+) {
+    var showDefaultTimerSheet by remember { mutableStateOf(false) }
+    var showAddFolderInput by remember { mutableStateOf(false) }
+    var showDiagnosticsDialog by remember { mutableStateOf(false) }
+    var customFolderDraft by remember { mutableStateOf("") }
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+
+    // Clear draft ONLY after persistence actually succeeded
+    LaunchedEffect(customPathState.lastSavedEventId) {
+        if (customPathState.lastSavedEventId > 0L) {
+            customFolderDraft = ""
+        }
+    }
+
+    Scaffold(
+        modifier = Modifier
+            .nestedScroll(scrollBehavior.nestedScrollConnection)
+            .testTag("settings_screen"),
+        contentWindowInsets = WindowInsets.safeDrawing,
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                scrollBehavior = scrollBehavior,
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                ),
+                navigationIcon = {
+                    IconButton(
+                        onClick = onNavigateBack,
+                        modifier = Modifier.testTag("settings_back_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = "Navigate back"
+                        )
+                    }
+                },
+                title = {
+                    Text(
+                        text = "Settings",
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                }
+            )
+        }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = ShotBinTokens.ScreenHorizontalPadding, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = 620.dp)
+                    .fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                // SECTION 1: Appearance (consumes existing theme system directly)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ShotBinSectionHeader(
+                        title = "Appearance",
+                        trailing = {
+                            ShotBinCountPill(
+                                text = preferences.themePreset.displayName,
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    )
+                    ShotBinSurfaceCard {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(ShotBinTokens.CardPadding),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "Mode",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                ExpressiveConnectedButtonGroup(
+                                    options = ThemeMode.entries.map { mode ->
+                                        ConnectedGroupOption(
+                                            value = mode,
+                                            label = mode.label,
+                                            testTag = "theme_${mode.name.lowercase()}"
+                                        )
+                                    },
+                                    selectedValue = preferences.themeMode,
+                                    onSelect = onSetThemeMode
+                                )
+                            }
+
+                            ShotBinInsetDivider(modifier = Modifier.padding(horizontal = 0.dp))
+
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = "Color theme",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                ThemeGalleryGrid(
+                                    selectedPreset = preferences.themePreset,
+                                    themeMode = preferences.themeMode,
+                                    onSelectPreset = onSetThemePreset
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // SECTION 2: Media sources
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ShotBinSectionHeader(title = "Media sources")
+                    ShotBinSurfaceCard {
+                        val lostAccessCount = folderSources.count { !it.hasAccess }
+                        ListItem(
+                            modifier = Modifier
+                                .clickable(onClick = onOpenManageSources)
+                                .testTag("settings_manage_sources_button"),
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            leadingContent = {
+                                Icon(
+                                    imageVector = if (lostAccessCount > 0) {
+                                        Icons.Rounded.WarningAmber
+                                    } else {
+                                        Icons.Rounded.FolderCopy
+                                    },
+                                    contentDescription = null,
+                                    tint = if (lostAccessCount > 0) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    }
+                                )
+                            },
+                            headlineContent = {
+                                Text("Manage sources", style = MaterialTheme.typography.titleSmall)
+                            },
+                            supportingContent = {
+                                val summary = when {
+                                    lostAccessCount > 0 ->
+                                        "${folderSources.size} connected via Android picker · $lostAccessCount need reconnect"
+                                    folderSources.isEmpty() ->
+                                        "Choose folders via Android picker (SAF) to grant direct folder access"
+                                    else ->
+                                        "Default Screenshots + ${folderSources.size} connected folder(s)"
+                                }
+                                Text(
+                                    text = summary,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (lostAccessCount > 0) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                )
+                            },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = "Open Manage Sources",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        )
+
+                        ShotBinInsetDivider()
+
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            leadingContent = {
+                                Icon(
+                                    imageVector = Icons.Rounded.PhotoLibrary,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            headlineContent = {
+                                Text("Default Screenshots", style = MaterialTheme.typography.titleSmall)
+                            },
+                            supportingContent = {
+                                Text(
+                                    text = FolderMatcher.defaultScreenshotPathHints.take(3).joinToString(" · "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = "Active",
+                                    tint = LocalShotBinColors.current.kept,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        )
+
+                        ShotBinInsetDivider()
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Folder,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.secondary
+                                    )
+                                    Column {
+                                        Text(
+                                            text = "Custom path filters",
+                                            style = MaterialTheme.typography.titleSmall
+                                        )
+                                        Text(
+                                            text = "Match additional screenshot folders using their Android storage path (includes nested subfolders). Uses MediaStore access rather than folder permissions; camera photos stay excluded unless added.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+
+                                FilledTonalButton(
+                                    onClick = {
+                                        showAddFolderInput = !showAddFolderInput
+                                        if (!showAddFolderInput) {
+                                            onClearCustomPathFeedback()
+                                        }
+                                    },
+                                    shape = ShotBinTokens.ControlShape,
+                                    contentPadding = PaddingValues(horizontal = 12.dp),
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("toggle_add_folder_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CreateNewFolder,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(if (showAddFolderInput) "Done" else "Add")
+                                }
+                            }
+
+                            if (preferences.customFolders.isNotEmpty()) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    preferences.customFolders.sorted().forEach { folder ->
+                                        InputChip(
+                                            selected = true,
+                                            onClick = { onRemoveCustomFolder(folder) },
+                                            label = { Text(folder) },
+                                            trailingIcon = {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Close,
+                                                    contentDescription = "Remove $folder",
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            },
+                                            modifier = Modifier.testTag(
+                                                "custom_folder_chip_${FolderMatcher.normalizePath(folder)}"
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+
+                            AnimatedVisibility(visible = showAddFolderInput) {
+                                val validation = remember(customFolderDraft) {
+                                    FolderMatcher.validateCustomPath(customFolderDraft)
+                                }
+                                val isDuplicateDraft = remember(customFolderDraft, preferences.customFolders) {
+                                    if (validation is CustomPathValidationResult.Valid) {
+                                        preferences.customFolders.any {
+                                            FolderMatcher.normalizePath(it) == validation.normalizedKey
+                                        }
+                                    } else {
+                                        false
+                                    }
+                                }
+                                val canSubmit = validation is CustomPathValidationResult.Valid &&
+                                    !customPathState.isSaving
+                                val inlineValidationError = when {
+                                    customFolderDraft.isBlank() -> null
+                                    validation is CustomPathValidationResult.Invalid -> validation.reason
+                                    isDuplicateDraft -> "Folder path already exists"
+                                    else -> null
+                                }
+
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        OutlinedTextField(
+                                            value = customFolderDraft,
+                                            onValueChange = { next ->
+                                                customFolderDraft = next
+                                                if (customPathState.feedbackMessage != null) {
+                                                    onClearCustomPathFeedback()
+                                                }
+                                            },
+                                            placeholder = { Text("e.g. Pictures/CustomShots") },
+                                            singleLine = true,
+                                            isError = inlineValidationError != null ||
+                                                customPathState.feedbackKind == CustomPathFeedbackKind.ERROR,
+                                            enabled = !customPathState.isSaving,
+                                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                            keyboardActions = KeyboardActions(
+                                                onDone = {
+                                                    if (canSubmit) {
+                                                        onAddCustomFolder(customFolderDraft)
+                                                    }
+                                                }
+                                            ),
+                                            shape = ShotBinTokens.ControlShape,
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .testTag("custom_folder_input")
+                                        )
+                                        Button(
+                                            onClick = {
+                                                if (canSubmit) {
+                                                    onAddCustomFolder(customFolderDraft)
+                                                }
+                                            },
+                                            enabled = canSubmit,
+                                            shape = ShotBinTokens.ControlShape,
+                                            modifier = Modifier
+                                                .height(52.dp)
+                                                .testTag("add_custom_folder_button")
+                                        ) {
+                                            if (customPathState.isSaving) {
+                                                CircularProgressIndicator(
+                                                    modifier = Modifier
+                                                        .size(18.dp)
+                                                        .testTag("add_custom_folder_loading"),
+                                                    strokeWidth = 2.dp,
+                                                    color = MaterialTheme.colorScheme.onPrimary
+                                                )
+                                            } else {
+                                                Icon(Icons.Rounded.Add, contentDescription = "Save folder path")
+                                            }
+                                        }
+                                    }
+
+                                    val statusText = customPathState.feedbackMessage ?: inlineValidationError
+                                    val statusColor = when {
+                                        customPathState.feedbackMessage != null -> when (customPathState.feedbackKind) {
+                                            CustomPathFeedbackKind.SUCCESS -> LocalShotBinColors.current.kept
+                                            CustomPathFeedbackKind.INFO -> MaterialTheme.colorScheme.primary
+                                            CustomPathFeedbackKind.WARNING -> MaterialTheme.colorScheme.tertiary
+                                            CustomPathFeedbackKind.ERROR -> MaterialTheme.colorScheme.error
+                                            CustomPathFeedbackKind.NONE -> MaterialTheme.colorScheme.onSurfaceVariant
+                                        }
+                                        inlineValidationError != null -> MaterialTheme.colorScheme.error
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+
+                                    if (statusText != null) {
+                                        Text(
+                                            text = statusText,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = statusColor,
+                                            modifier = Modifier.testTag("custom_path_feedback_text")
+                                        )
+                                    } else {
+                                        Text(
+                                            text = "Enter a relative path like Pictures/MyScreenshots or DCIM/Captures. For direct folder access, use Manage sources above.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // SECTION 3: Cleanup behaviour (timers, deletion mode, swipe gestures, counting rule)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ShotBinSectionHeader(title = "Cleanup behaviour")
+                    ShotBinSurfaceCard {
+                        // Global default timer
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(ShotBinTokens.CardPadding),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Default expiry timer",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                ShotBinCountPill(
+                                    text = TimerPresets.formatDuration(preferences.defaultTimerMillis),
+                                    containerColor = LocalShotBinColors.current.timerContainer,
+                                    contentColor = LocalShotBinColors.current.onTimerContainer
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                TimerPresets.standardPresets.forEach { preset ->
+                                    FilterChip(
+                                        selected = preferences.defaultTimerMillis == preset.durationMillis,
+                                        onClick = { onSetDefaultTimer(preset.durationMillis) },
+                                        label = {
+                                            Text(
+                                                text = preset.label,
+                                                style = TimerMonoStyle,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("settings_default_${preset.label}")
+                                    )
+                                }
+                                val isCustom = TimerPresets.standardPresets.none {
+                                    it.durationMillis == preferences.defaultTimerMillis
+                                }
+                                FilterChip(
+                                    selected = isCustom,
+                                    onClick = { showDefaultTimerSheet = true },
+                                    label = {
+                                        Text(
+                                            text = "Custom",
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    },
+                                    modifier = Modifier
+                                        .weight(1.2f)
+                                        .testTag("settings_default_custom")
+                                )
+                            }
+
+                            Text(
+                                text = "Ignoring or dismissing the 5s popup or notification keeps screenshots permanently.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        ShotBinInsetDivider()
+
+                        // Deletion mode
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(ShotBinTokens.CardPadding),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = "Android deletion mode",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            ExpressiveConnectedButtonGroup(
+                                options = listOf(
+                                    ConnectedGroupOption(
+                                        value = DeletionMode.MOVE_TO_TRASH,
+                                        label = "Android Trash",
+                                        testTag = "settings_mode_trash"
+                                    ),
+                                    ConnectedGroupOption(
+                                        value = DeletionMode.PERMANENT_DELETE,
+                                        label = "Permanent",
+                                        testTag = "settings_mode_permanent"
+                                    )
+                                ),
+                                selectedValue = preferences.deletionMode,
+                                onSelect = onSetDeletionMode
+                            )
+                            Text(
+                                text = if (preferences.deletionMode == DeletionMode.MOVE_TO_TRASH) {
+                                    "Cleared Trash items move to your device's Trash after Android confirmation."
+                                } else {
+                                    "Cleared Trash items request permanent deletion via Android."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        ShotBinInsetDivider()
+
+                        // Swipe gestures
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(ShotBinTokens.CardPadding),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "Swipe right action",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    SwipeAction.entries.forEach { action ->
+                                        FilterChip(
+                                            selected = preferences.swipeRightAction == action,
+                                            onClick = { onSetSwipeRight(action) },
+                                            label = { Text(action.label) },
+                                            modifier = Modifier.testTag("swipe_right_${action.name.lowercase()}")
+                                        )
+                                    }
+                                }
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "Swipe left action",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    SwipeAction.entries.forEach { action ->
+                                        FilterChip(
+                                            selected = preferences.swipeLeftAction == action,
+                                            onClick = { onSetSwipeLeft(action) },
+                                            label = { Text(action.label) },
+                                            modifier = Modifier.testTag("swipe_left_${action.name.lowercase()}")
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        ShotBinInsetDivider()
+
+                        // Analytics counting rule
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 12.dp, bottom = 10.dp)
+                        ) {
+                            Text(
+                                text = "Items Deleted counting rule",
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.padding(horizontal = ShotBinTokens.CardPadding)
+                            )
+                            ItemsDeletedCountingRule.entries.forEach { rule ->
+                                val selected = preferences.itemsDeletedCountingRule == rule
+                                val tag = when (rule) {
+                                    ItemsDeletedCountingRule.ON_ANDROID_TRASH -> "counting_rule_on_android_trash"
+                                    ItemsDeletedCountingRule.ON_PERMANENT_DELETE -> "counting_rule_on_permanent_delete"
+                                }
+                                ListItem(
+                                    modifier = Modifier
+                                        .clickable(role = Role.RadioButton) {
+                                            onSetItemsDeletedCountingRule(rule)
+                                        }
+                                        .testTag(tag),
+                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                    leadingContent = {
+                                        RadioButton(
+                                            selected = selected,
+                                            onClick = null
+                                        )
+                                    },
+                                    headlineContent = {
+                                        Text(
+                                            text = rule.label,
+                                            style = MaterialTheme.typography.bodyMedium
+                                        )
+                                    },
+                                    supportingContent = {
+                                        Text(
+                                            text = rule.description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                )
+                            }
+                            Text(
+                                text = "Storage Reclaimed always counts confirmed permanent deletions only.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = ShotBinTokens.CardPadding)
+                            )
+                        }
+                    }
+                }
+
+                // SECTION 4: Permissions & about
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ShotBinSectionHeader(title = "Permissions & about")
+                    ShotBinSurfaceCard {
+                        PermissionListItem(
+                            icon = Icons.Rounded.PhotoLibrary,
+                            title = "Media access",
+                            status = when (permissionHealth.mediaAccessLevel) {
+                                MediaAccessLevel.FULL -> "Full access granted — automatic detection active"
+                                MediaAccessLevel.PARTIAL -> "Limited access — new screenshots may not be detected automatically"
+                                MediaAccessLevel.DENIED -> "Denied — automatic detection is off"
+                            },
+                            granted = permissionHealth.mediaAccessLevel == MediaAccessLevel.FULL,
+                            actionLabel = when (permissionHealth.mediaAccessLevel) {
+                                MediaAccessLevel.FULL -> "Granted"
+                                MediaAccessLevel.PARTIAL -> "Full access"
+                                MediaAccessLevel.DENIED -> "Grant"
+                            },
+                            onClick = onRequestMediaPermission
+                        )
+                        ShotBinInsetDivider()
+                        PermissionListItem(
+                            icon = Icons.Rounded.Notifications,
+                            title = "Notifications",
+                            status = if (permissionHealth.notificationsGranted) "Allowed" else "Disabled",
+                            granted = permissionHealth.notificationsGranted,
+                            actionLabel = if (permissionHealth.notificationsGranted) "Allowed" else "Enable",
+                            onClick = onRequestNotificationPermission
+                        )
+                        ShotBinInsetDivider()
+                        PermissionListItem(
+                            icon = Icons.Rounded.Layers,
+                            title = "Overlay popup",
+                            status = if (permissionHealth.overlayGranted) "Enabled" else "Optional (off)",
+                            granted = permissionHealth.overlayGranted,
+                            actionLabel = "Configure",
+                            onClick = onOpenOverlaySettings
+                        )
+                        ShotBinInsetDivider()
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(ShotBinTokens.CardPadding),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilledTonalButton(
+                                onClick = onTestPopup,
+                                shape = ShotBinTokens.ControlShape,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_test_popup_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Visibility,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Test popup", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            OutlinedButton(
+                                onClick = onScanNow,
+                                shape = ShotBinTokens.ControlShape,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_scan_now_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Scan now", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+
+                        if (preferences.hasSavedPopupPosition) {
+                            ShotBinInsetDivider()
+                            ListItem(
+                                modifier = Modifier
+                                    .clickable(onClick = onResetPopupPosition)
+                                    .testTag("settings_reset_popup_position"),
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                leadingContent = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CenterFocusStrong,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                },
+                                headlineContent = {
+                                    Text("Reset popup position", style = MaterialTheme.typography.titleSmall)
+                                },
+                                supportingContent = {
+                                    Text(
+                                        text = "Return the floating screenshot card to screen center.",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            )
+                        }
+
+                        ShotBinInsetDivider()
+
+                        ListItem(
+                            modifier = Modifier
+                                .clickable { showDiagnosticsDialog = true }
+                                .testTag("settings_detection_diagnostics_button"),
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            leadingContent = {
+                                Icon(
+                                    imageVector = Icons.Rounded.BugReport,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary
+                                )
+                            },
+                            headlineContent = {
+                                Text("Detection diagnostics", style = MaterialTheme.typography.titleSmall)
+                            },
+                            supportingContent = {
+                                Text(
+                                    text = "Access: ${permissionHealth.mediaAccessLevel.name.lowercase()} · Queue: $pendingDecisionQueueCount · ${detectionDiagnostics.size} event(s)",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = "Inspect detection diagnostics",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        )
+
+                        ShotBinInsetDivider()
+
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            headlineContent = {
+                                Text("Anonymous crash reports", style = MaterialTheme.typography.titleSmall)
+                            },
+                            supportingContent = {
+                                Text(
+                                    text = "Opt-in only. Never includes images or filenames.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            },
+                            trailingContent = {
+                                Switch(
+                                    checked = preferences.anonymousCrashDiagnosticsEnabled,
+                                    onCheckedChange = onSetAnonymousCrashDiag,
+                                    modifier = Modifier.testTag("anon_crash_diag_switch")
+                                )
+                            }
+                        )
+
+                        ShotBinInsetDivider()
+
+                        // Clickable About ShotBin entry (dynamic BuildConfig version + live update badge)
+                        val availableUpdate = updateState.availableUpdate
+                        ListItem(
+                            modifier = Modifier
+                                .clickable(onClick = onOpenAbout)
+                                .testTag("settings_about_button"),
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            leadingContent = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Info,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            headlineContent = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text("About ShotBin", style = MaterialTheme.typography.titleSmall)
+                                    if (availableUpdate != null) {
+                                        ShotBinCountPill(
+                                            text = "v${availableUpdate.normalizedVersion}",
+                                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.testTag("settings_update_badge")
+                                        )
+                                    }
+                                }
+                            },
+                            supportingContent = {
+                                Text(
+                                    text = if (availableUpdate != null) {
+                                        "Update available · Installed v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
+                                    } else {
+                                        "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) · Updates, license & privacy"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = "Open About ShotBin",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        )
+
+                        ShotBinInsetDivider()
+
+                        // Dedicated Developer entry linking to Developer & Project Source info
+                        ListItem(
+                            modifier = Modifier
+                                .clickable(onClick = onOpenAbout)
+                                .testTag("settings_developer_button"),
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            leadingContent = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Person,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.secondary
+                                )
+                            },
+                            headlineContent = {
+                                Text("Developer", style = MaterialTheme.typography.titleSmall)
+                            },
+                            supportingContent = {
+                                Text(
+                                    text = "${updateState.linksConfig.developerName} · ${updateState.linksConfig.developerRoleLabel}",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = "Open Developer details",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+
+    if (showDefaultTimerSheet) {
+        TimerPickerBottomSheet(
+            title = "Global default timer",
+            subtitle = "Used whenever you pick the quick default expiry.",
+            initialDurationMillis = preferences.defaultTimerMillis,
+            onDismiss = { showDefaultTimerSheet = false },
+            onConfirmDuration = { millis, _ ->
+                onSetDefaultTimer(millis)
+                showDefaultTimerSheet = false
+            }
+        )
+    }
+
+    if (showDiagnosticsDialog) {
+        DetectionDiagnosticsDialog(
+            permissionHealth = permissionHealth,
+            pendingDecisionQueueCount = pendingDecisionQueueCount,
+            events = detectionDiagnostics,
+            onClear = onClearDetectionDiagnostics,
+            onDismiss = { showDiagnosticsDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun DetectionDiagnosticsDialog(
+    permissionHealth: PermissionHealth,
+    pendingDecisionQueueCount: Int,
+    events: List<DetectionDiagnosticEvent>,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val timeFormatter = remember { SimpleDateFormat("HH:mm:ss", Locale.getDefault()) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        modifier = Modifier.testTag("detection_diagnostics_dialog"),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = ShotBinTokens.HeroShape,
+        title = {
+            Text(
+                text = "Detection diagnostics",
+                style = MaterialTheme.typography.titleMedium
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 360.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "Media: ${permissionHealth.mediaAccessLevel} · Overlay: ${if (permissionHealth.overlayGranted) "On" else "Off"} · Queue: $pendingDecisionQueueCount",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Structured events only (no filenames, URIs, or image bytes).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (events.isEmpty()) {
+                    Text(
+                        text = "No detection events recorded in this session yet.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    events.takeLast(30).asReversed().forEach { event ->
+                        val timeText = timeFormatter.format(Date(event.timestampMillis))
+                        Text(
+                            text = "[$timeText] ${event.type.name}: ${event.detail}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (event.isError) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("diagnostics_close_button")
+            ) {
+                Text("Close")
+            }
+        },
+        dismissButton = {
+            if (events.isNotEmpty()) {
+                TextButton(
+                    onClick = onClear,
+                    modifier = Modifier.testTag("diagnostics_clear_button")
+                ) {
+                    Text("Clear")
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun PermissionListItem(
+    icon: ImageVector,
+    title: String,
+    status: String,
+    granted: Boolean,
+    actionLabel: String,
+    onClick: () -> Unit
+) {
+    val semantic = LocalShotBinColors.current
+    ListItem(
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        leadingContent = {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (granted) semantic.kept else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        headlineContent = {
+            Text(text = title, style = MaterialTheme.typography.titleSmall)
+        },
+        supportingContent = {
+            Text(
+                text = status,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (granted) semantic.kept else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        },
+        trailingContent = {
+            if (granted) {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = "$title granted",
+                    tint = semantic.kept,
+                    modifier = Modifier.size(20.dp)
+                )
+            } else {
+                OutlinedButton(
+                    onClick = onClick,
+                    shape = ShotBinTokens.ControlShape,
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text(actionLabel)
+                }
+            }
+        }
+    )
+}
