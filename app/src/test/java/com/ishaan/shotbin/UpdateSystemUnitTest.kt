@@ -71,16 +71,34 @@ class UpdateSystemUnitTest {
     // -------------------------------------------------------------------------
 
     @Test
-    fun `default AppLinks config keeps unpublished repo safely disabled while profile is valid`() {
+    fun `default AppLinks config represents published repository and valid developer identity`() {
         val config = AppLinks.defaultConfig
-        assertFalse(config.isRepositoryPublished)
-        assertFalse(config.isRepositoryConfigured)
+        assertEquals("Ishaan", config.developerName)
+        assertEquals("Independent Developer", config.developerRoleLabel)
+        assertFalse(config.isDeveloperNamePlaceholder)
+        assertTrue(config.isRepositoryPublished)
+        assertTrue(config.isRepositoryConfigured)
         assertTrue(config.isDeveloperProfileConfigured)
-        assertTrue(config.isDeveloperNamePlaceholder)
+        assertEquals("https://github.com/ishaanj2007", config.githubProfileUrl)
+        assertEquals("https://github.com/ishaanj2007/ShotBin", config.sourceRepositoryUrl)
+        assertEquals("https://github.com/ishaanj2007/ShotBin/releases", config.releasesPageUrl)
+        assertEquals("https://github.com/ishaanj2007/ShotBin/blob/main/LICENSE", config.licenseUrl)
         assertEquals(
             "https://api.github.com/repos/ishaanj2007/ShotBin/releases/latest",
             config.latestReleaseApiUrl
         )
+    }
+
+    @Test
+    fun `explicit unpublished AppLinks config disables repository links and detects placeholder name`() {
+        val unpublished = AppLinks.defaultConfig.copy(
+            developerName = "Developer Name",
+            isRepositoryPublished = false
+        )
+        assertFalse(unpublished.isRepositoryPublished)
+        assertFalse(unpublished.isRepositoryConfigured)
+        assertTrue(unpublished.isDeveloperProfileConfigured)
+        assertTrue(unpublished.isDeveloperNamePlaceholder)
     }
 
     @Test
@@ -183,7 +201,10 @@ class UpdateSystemUnitTest {
             val repo = UpdateRepository(
                 service = fakeService,
                 preferences = prefs,
-                linksConfig = AppLinks.defaultConfig // IS_REPOSITORY_PUBLISHED = false
+                linksConfig = AppLinks.defaultConfig.copy(
+                    developerName = "Developer Name",
+                    isRepositoryPublished = false
+                )
             )
             val useCase = CheckForUpdateUseCase(repo, installedVersionProvider = { "1.0.0" })
 
@@ -301,10 +322,7 @@ class UpdateSystemUnitTest {
         return UpdatePreferences(dataStore) to scope
     }
 
-    private fun publishedConfig(): AppLinksConfig = AppLinks.defaultConfig.copy(
-        developerName = "Ishaan",
-        isRepositoryPublished = true
-    )
+    private fun publishedConfig(): AppLinksConfig = AppLinks.defaultConfig
 
     private fun sampleReleaseDto(
         tag: String,

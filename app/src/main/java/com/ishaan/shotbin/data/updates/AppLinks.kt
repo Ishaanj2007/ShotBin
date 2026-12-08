@@ -6,22 +6,19 @@ import java.net.URI
 /**
  * Central configuration for ShotBin developer identity, GitHub repository links,
  * and public release-check endpoints.
- *
- * Flip [IS_REPOSITORY_PUBLISHED] to `true` and update [DEVELOPER_NAME] once the official
- * public GitHub repository and MIT LICENSE file are live.
  */
 object AppLinks {
-    const val DEVELOPER_NAME = "Developer Name"
+    const val DEVELOPER_NAME = "Ishaan"
     const val DEVELOPER_ROLE_LABEL = "Independent Developer"
 
     const val GITHUB_USERNAME = "ishaanj2007"
     const val REPOSITORY_NAME = "ShotBin"
 
     /**
-     * Keeps repository links and remote GitHub API update checks safely disabled until
-     * the official public repository is published.
+     * Marks the official public GitHub repository as published so repository links and
+     * GitHub Releases API checks are active.
      */
-    const val IS_REPOSITORY_PUBLISHED = false
+    const val IS_REPOSITORY_PUBLISHED = true
 
     const val GITHUB_PROFILE_URL =
         "https://github.com/$GITHUB_USERNAME"

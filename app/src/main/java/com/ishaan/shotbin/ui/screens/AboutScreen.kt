@@ -25,7 +25,6 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NewReleases
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -220,7 +219,7 @@ fun AboutScreen(
                     )
                 }
 
-                // 4. Project Source Section (4 distinct centrally-configured links)
+                // 4. Project Source Section (3 distinct centrally-configured links)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ShotBinSectionHeader(title = "Project source")
                     ShotBinSurfaceCard {
@@ -241,7 +240,7 @@ fun AboutScreen(
                             icon = Icons.Rounded.NewReleases,
                             title = "View Releases",
                             subtitle = if (config.isRepositoryConfigured) {
-                                "Stable release history & changelogs"
+                                "GitHub Releases & changelogs (when published)"
                             } else {
                                 "Available after initial release"
                             },
@@ -261,19 +260,6 @@ fun AboutScreen(
                             enabled = config.isRepositoryConfigured,
                             onClick = { onOpenExternalUrl(config.licenseUrl) },
                             testTag = "about_link_license"
-                        )
-                        ShotBinInsetDivider()
-                        ExternalLinkRow(
-                            icon = Icons.Rounded.Person,
-                            title = "Developer GitHub Profile",
-                            subtitle = if (config.isDeveloperProfileConfigured) {
-                                "github.com/${config.githubUsername}"
-                            } else {
-                                "Profile link not configured"
-                            },
-                            enabled = config.isDeveloperProfileConfigured,
-                            onClick = { onOpenExternalUrl(config.githubProfileUrl) },
-                            testTag = "about_link_developer"
                         )
                     }
                 }

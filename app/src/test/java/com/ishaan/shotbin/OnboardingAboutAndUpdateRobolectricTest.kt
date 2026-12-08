@@ -21,6 +21,7 @@ import com.ishaan.shotbin.data.preferences.UserPreferences
 import com.ishaan.shotbin.data.updates.AppLinks
 import com.ishaan.shotbin.data.updates.GitHubReleaseParser
 import com.ishaan.shotbin.data.updates.UpdateAsset
+import com.ishaan.shotbin.data.updates.UpdateCheckResult
 import com.ishaan.shotbin.data.updates.UpdateDownloadState
 import com.ishaan.shotbin.data.updates.UpdateInfo
 import com.ishaan.shotbin.platform.MediaAccessLevel
@@ -170,6 +171,10 @@ class OnboardingAboutAndUpdateRobolectricTest {
     @Test
     fun `about screen disables unpublished repo links and shows unpublished update message`() {
         val openedUrls = mutableListOf<String>()
+        val unpublished = AppLinks.defaultConfig.copy(
+            developerName = "Developer Name",
+            isRepositoryPublished = false
+        )
 
         composeRule.setContent {
             ShotBinTheme(
@@ -178,7 +183,7 @@ class OnboardingAboutAndUpdateRobolectricTest {
                 animateTransitions = false
             ) {
                 AboutScreen(
-                    updateState = UpdateUiState(linksConfig = AppLinks.defaultConfig),
+                    updateState = UpdateUiState(linksConfig = unpublished),
                     onNavigateBack = {},
                     onCheckForUpdates = {},
                     onViewUpdateDetails = {},
@@ -198,6 +203,9 @@ class OnboardingAboutAndUpdateRobolectricTest {
 
         // Repository links disabled when unpublished; developer GitHub profile link is enabled
         composeRule.onNodeWithTag("developer_source_repo_button").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithTag("about_link_source").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithTag("about_link_releases").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithTag("about_link_license").performScrollTo().assertIsNotEnabled()
         composeRule.onNodeWithTag("developer_github_profile_button").performScrollTo().assertIsEnabled()
         composeRule.onNodeWithTag("developer_github_profile_button").performClick()
         assertEquals(listOf(AppLinks.GITHUB_PROFILE_URL), openedUrls)
@@ -207,10 +215,7 @@ class OnboardingAboutAndUpdateRobolectricTest {
     fun `about screen enables all repository links and manual update check when repo is published`() {
         val openedUrls = mutableListOf<String>()
         var checkTriggered = false
-        val published = AppLinks.defaultConfig.copy(
-            developerName = "Ishaan",
-            isRepositoryPublished = true
-        )
+        val published = AppLinks.defaultConfig
 
         composeRule.setContent {
             ShotBinTheme(
@@ -233,19 +238,61 @@ class OnboardingAboutAndUpdateRobolectricTest {
 
         composeRule.onNodeWithText("Version 1.2.3").assertIsDisplayed()
         composeRule.onNodeWithText("Build 12").assertIsDisplayed()
+        composeRule.onNodeWithText("Ishaan").assertIsDisplayed()
+        composeRule.onNodeWithText("Independent Developer").assertIsDisplayed()
+        composeRule.onNodeWithText("@ishaanj2007").assertIsDisplayed()
         composeRule.onNodeWithTag("about_check_updates_button")
             .performScrollTo()
             .assertIsEnabled()
             .performClick()
         assertTrue(checkTriggered)
 
-        composeRule.onNodeWithTag("about_link_source").performScrollTo().performClick()
-        composeRule.onNodeWithTag("about_link_releases").performScrollTo().performClick()
-        composeRule.onNodeWithTag("about_link_license").performScrollTo().performClick()
+        composeRule.onNodeWithTag("developer_github_profile_button").performScrollTo().assertIsEnabled().performClick()
+        composeRule.onNodeWithTag("developer_source_repo_button").performScrollTo().assertIsEnabled().performClick()
+        composeRule.onNodeWithTag("about_link_source").performScrollTo().assertIsEnabled().performClick()
+        composeRule.onNodeWithTag("about_link_releases").performScrollTo().assertIsEnabled().performClick()
+        composeRule.onNodeWithTag("about_link_license").performScrollTo().assertIsEnabled().performClick()
+        composeRule.onNodeWithTag("about_link_developer").assertDoesNotExist()
         assertEquals(
-            listOf(published.sourceRepositoryUrl, published.releasesPageUrl, published.licenseUrl),
+            listOf(
+                published.githubProfileUrl,
+                published.sourceRepositoryUrl,
+                published.sourceRepositoryUrl,
+                published.releasesPageUrl,
+                published.licenseUrl
+            ),
             openedUrls
         )
+    }
+
+    @Test
+    fun `about screen displays no published release yet when Releases API returns no release`() {
+        composeRule.setContent {
+            ShotBinTheme(
+                themePreset = ThemePreset.LAVENDER_PULSE,
+                themeMode = ThemeMode.LIGHT,
+                animateTransitions = false
+            ) {
+                AboutScreen(
+                    updateState = UpdateUiState(
+                        linksConfig = AppLinks.defaultConfig,
+                        checkResult = UpdateCheckResult.NoReleasePublished(checkedAtMillis = 1_700_000_000_000L)
+                    ),
+                    onNavigateBack = {},
+                    onCheckForUpdates = {},
+                    onViewUpdateDetails = {},
+                    onOpenExternalUrl = {},
+                    versionName = "1.0.0",
+                    versionCode = 1
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("No published release yet").assertIsDisplayed()
+        composeRule.onNodeWithTag("about_check_updates_button").assertIsEnabled()
+        composeRule.onNodeWithText("You're up to date").assertDoesNotExist()
+        composeRule.onNodeWithText("Update Available · v1.0.0").assertDoesNotExist()
     }
 
     // -------------------------------------------------------------------------
