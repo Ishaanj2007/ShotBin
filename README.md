@@ -97,29 +97,6 @@ Gradle fails fast if `version.properties` is missing or if `versionCode` / `vers
   ./gradlew lintDebug
   ```
 
-## Release Preparation & Signing
-
-Release builds in `app/build.gradle.kts` read signing credentials from environment variables (never commit keystores or passwords):
-
-- `KEYSTORE_PATH` — path to your upload keystore (defaults to `my-upload-key.jks` at project root)
-- `STORE_PASSWORD` — keystore password
-- `KEY_PASSWORD` — key password for alias `upload`
-
-Build a signed release APK:
-
-```bash
-KEYSTORE_PATH=/path/to/upload.jks \
-STORE_PASSWORD=... \
-KEY_PASSWORD=... \
-./gradlew assembleRelease
 ```
-
-Pre-release checklist:
-- Confirm `version.properties` and release tag match (`versionName`, incremented `versionCode`).
-- Verify `AppLinks.DEVELOPER_NAME` and `AppLinks.IS_REPOSITORY_PUBLISHED` in `AppLinks.kt` before publishing public GitHub Releases.
-- Run `./gradlew clean :app:testDebugUnitTest lintDebug assembleDebug` on JDK 21+ and verify zero failures.
-- Smoke-test on Android 14+ devices: full vs. partial media permission, `SYSTEM_ALERT_WINDOW` granted vs. denied (notification fallback), Trash vs. Permanent Delete consent sheets, Undo recovery, and reboot persistence.
-
-## License
 
 Licensed under the [MIT License](LICENSE).
