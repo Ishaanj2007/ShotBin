@@ -145,6 +145,12 @@ class DecisionQueueCoordinator(
                             correlationId = corrId
                         )
                     }
+                } else {
+                    diagnostics.record(
+                        type = DetectionEventType.DECISION_LEFT_PENDING_IN_APP,
+                        detail = "Queue rejected screenshot id=${entity.mediaStoreId} (not in PENDING_DECISION)",
+                        correlationId = corrId
+                    )
                 }
             }
         }

@@ -213,18 +213,25 @@ open class MediaStoreScanner(
                 val displayName = if (nameCol >= 0) safeGetString(c, nameCol) else ""
                 val isPendingFlag = pendingCol >= 0 && safeGetInt(c, pendingCol) == 1
 
-                // Some OEMs populate RELATIVE_PATH/DISPLAY_NAME only after IS_PENDING flips to 0.
-                // If pending and path/name aren't ready yet, keep treating it as pending.
+                // Some OEMs populate RELATIVE_PATH/DISPLAY_NAME (or use a .pending-* staging name)
+                // only until IS_PENDING flips to 0. Keep treating pending non-camera items as pending.
                 val matchesScreenshot = FolderMatcher.isScreenshot(relativePath, displayName, customFolders)
                 if (!matchesScreenshot) {
-                    if (isPendingFlag && (relativePath.isBlank() || displayName.isBlank())) {
+                    val isExcludedCamera = FolderMatcher.isExcludedCameraPath(relativePath) &&
+                        customFolders.none { FolderMatcher.matchesCustomPath(relativePath, it) }
+                    if (isPendingFlag && !isExcludedCamera) {
                         diagnostics.record(
                             type = DetectionEventType.PENDING_RECORD_ENCOUNTERED,
-                            detail = "Pending item URI id=$mediaStoreId awaiting metadata",
+                            detail = "Pending item URI id=$mediaStoreId awaiting final path/metadata",
                             correlationId = correlationId
                         )
                         return finish(SingleMediaItemResult.Pending(mediaStoreId), status = "PendingMetadata", incomplete = true)
                     }
+                    diagnostics.record(
+                        type = DetectionEventType.CANDIDATE_REJECTED,
+                        detail = "Rejected non-screenshot item id=$mediaStoreId (cameraPath=$isExcludedCamera)",
+                        correlationId = correlationId
+                    )
                     return finish(SingleMediaItemResult.NotMatching, status = "NotMatching")
                 }
 
@@ -488,8 +495,21 @@ open class MediaStoreScanner(
 
                     val relativePath = if (pathCol >= 0) safeGetString(c, pathCol) else ""
                     val displayName = if (nameCol >= 0) safeGetString(c, nameCol) else ""
+                    val isPendingFlag = pendingCol >= 0 && safeGetInt(c, pendingCol) == 1
 
                     if (!FolderMatcher.isScreenshot(relativePath, displayName, customFolders)) {
+                        val isExcludedCamera = FolderMatcher.isExcludedCameraPath(relativePath) &&
+                            customFolders.none { FolderMatcher.matchesCustomPath(relativePath, it) }
+                        if (isPendingFlag && !isExcludedCamera) {
+                            pendingCount++
+                            pendingIds.add(id)
+                            existingIds.add(id)
+                            diagnostics.record(
+                                type = DetectionEventType.PENDING_RECORD_ENCOUNTERED,
+                                detail = "Pending staging record id=$id awaiting final path/metadata",
+                                correlationId = correlationId
+                            )
+                        }
                         continue
                     }
 
@@ -504,7 +524,6 @@ open class MediaStoreScanner(
                     )
 
                     val sizeBytes = if (sizeCol >= 0) safeGetLong(c, sizeCol).coerceAtLeast(0L) else 0L
-                    val isPendingFlag = pendingCol >= 0 && safeGetInt(c, pendingCol) == 1
                     val isFreshZeroByte = sizeCol >= 0 &&
                         sizeBytes == 0L &&
                         (now - timestampMillis) in -10_000L..ZERO_BYTE_PENDING_WINDOW_MILLIS
@@ -870,6 +889,10 @@ class ScreenshotContentObserver(
                 observer
             )
             registered = true
+            diagnostics.record(
+                type = DetectionEventType.OBSERVER_REGISTERED,
+                detail = "MediaStore ContentObserver registered (descendants=true)"
+            )
         }.onFailure { err ->
             diagnostics.record(
                 type = DetectionEventType.QUERY_FAILURE,
@@ -1022,6 +1045,12 @@ class ScreenshotContentObserver(
         try {
             while (scope.isActive) {
                 if (!mediaAccessCheck()) {
+                    diagnostics.record(
+                        type = DetectionEventType.PERMISSION_CHANGED,
+                        detail = "Media access unavailable — stopping item retry id=${tracker.mediaStoreId}",
+                        isError = true,
+                        correlationId = tracker.correlationId
+                    )
                     return
                 }
 

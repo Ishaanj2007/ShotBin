@@ -138,6 +138,7 @@ class ShotBinContainer(private val app: Application) {
         notificationManager.ensureChannels()
         updateNotificationManager.ensureChannel()
         workScheduler.schedulePeriodicReconciliation()
+        workScheduler.scheduleMediaStoreTrigger()
         updateWorkScheduler.schedulePeriodicUpdateCheck()
         observer.start()
         appScope.launch {

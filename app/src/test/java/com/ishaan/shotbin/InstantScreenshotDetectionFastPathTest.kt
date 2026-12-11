@@ -23,6 +23,7 @@ import com.ishaan.shotbin.domain.RoomDeletionEventLogger
 import com.ishaan.shotbin.domain.RoomScreenshotStore
 import com.ishaan.shotbin.domain.ScreenshotLifecycleEngine
 import com.ishaan.shotbin.domain.ShotBinClock
+import com.ishaan.shotbin.platform.CaptureEventContext
 import com.ishaan.shotbin.platform.DecisionQueueCoordinator
 import com.ishaan.shotbin.platform.DetectionDiagnostics
 import com.ishaan.shotbin.platform.DetectionEventType
@@ -1093,6 +1094,49 @@ class InstantScreenshotDetectionFastPathTest {
             assertFalse("Leaked folder name in diagnostic: ${ev.detail}", ev.detail.contains("PrivateBankScreenshots"))
             assertFalse("Leaked content URI in diagnostic: ${ev.detail}", ev.detail.contains("content://"))
         }
+        h.close()
+    }
+
+    @Test
+    fun `32 - WorkManager trigger recovery ingests screenshot captured while process was dead`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val h = TestHarness(dispatcher)
+        h.establishBaseline(100L)
+
+        val missedShot = makeScreenshot(
+            id = 995L,
+            relativePath = "Pictures/Screenshots/",
+            displayName = "Screenshot_20261210_215000.png",
+            dateAddedMillis = wallNowMillis.get() - 1_500L
+        )
+        h.scanner.singleItemHandler = { id, _, _ ->
+            if (id == 995L) SingleMediaItemResult.Resolved(missedShot) else SingleMediaItemResult.NotFoundYet
+        }
+        h.scanner.fullScanHandler = { _, _ ->
+            MediaScanSummary(
+                matchingScreenshots = listOf(missedShot),
+                allExistingScreenshotIds = setOf(995L),
+                hasPendingRecords = false,
+                highestObservedImageId = 995L
+            )
+        }
+        h.overlay.attachResultProvider = { OverlayAttachResult.Attached }
+
+        val outcome = h.detectionCoordinator.reconcileFull(
+            trigger = ReconciliationTrigger.WORK_MANAGER,
+            captureContext = CaptureEventContext(
+                correlationId = "wm-trig-995",
+                firstEventTimeMillis = wallNowMillis.get(),
+                latestEventTimeMillis = wallNowMillis.get(),
+                targetMediaStoreIds = setOf(995L),
+                hasCollectionEvent = false
+            )
+        )
+        advanceUntilIdle()
+
+        assertEquals(1, outcome.newMatchesCount)
+        assertNotNull(db.screenshotDao().getById(995L))
+        assertTrue(h.overlay.attachedIds.contains(995L))
         h.close()
     }
 }

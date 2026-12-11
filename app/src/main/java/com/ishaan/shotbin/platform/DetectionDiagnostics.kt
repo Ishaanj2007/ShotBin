@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.atomic.AtomicLong
 
 enum class DetectionEventType(val label: String) {
+    OBSERVER_REGISTERED("Observer registered"),
     OBSERVER_EVENT_RECEIVED("Observer event"),
     CAPTURE_EVENT_CORRELATED("Capture correlated"),
     ITEM_QUERY_STARTED("Item query started"),
@@ -26,6 +27,7 @@ enum class DetectionEventType(val label: String) {
     PENDING_RECORD_ENCOUNTERED("Pending record"),
     CANDIDATE_VALIDATED("Candidate validated"),
     CANDIDATE_MATCHED("Candidate matched"),
+    CANDIDATE_REJECTED("Candidate rejected"),
     NEW_RECORD_INSERTED("New record inserted"),
     RECORD_INSERTED_NOT_ELIGIBLE("Inserted without popup"),
     DUPLICATE_IGNORED("Duplicate ignored"),

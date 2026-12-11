@@ -83,6 +83,12 @@ class ScreenshotDetectionCoordinator(
             val correlationId = captureContext.correlationId
             val access = mediaScanner.checkMediaAccessLevel()
             if (access == MediaAccessLevel.DENIED) {
+                diagnostics.record(
+                    type = DetectionEventType.PERMISSION_CHANGED,
+                    detail = "Media access DENIED — skipping live item event",
+                    isError = true,
+                    correlationId = correlationId
+                )
                 return@withContext ObserverScanOutcome(
                     hasPendingRecords = false,
                     newMatchesCount = 0,
@@ -242,6 +248,12 @@ class ScreenshotDetectionCoordinator(
             val correlationId = captureContext.correlationId
             val access = mediaScanner.checkMediaAccessLevel()
             if (access == MediaAccessLevel.DENIED) {
+                diagnostics.record(
+                    type = DetectionEventType.PERMISSION_CHANGED,
+                    detail = "Media access DENIED — skipping live item event",
+                    isError = true,
+                    correlationId = correlationId
+                )
                 return@withContext ObserverScanOutcome(
                     hasPendingRecords = false,
                     newMatchesCount = 0,

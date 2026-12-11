@@ -7,6 +7,7 @@ import com.ishaan.shotbin.domain.CaptureEligibilityEvaluator
 import com.ishaan.shotbin.domain.CaptureEligibilityReason
 import com.ishaan.shotbin.domain.DetectedScreenshot
 import com.ishaan.shotbin.domain.DetectionWatermarkState
+import com.ishaan.shotbin.domain.FolderMatcher
 import com.ishaan.shotbin.platform.CaptureEventContext
 import com.ishaan.shotbin.platform.DetectionDiagnostics
 import com.ishaan.shotbin.platform.DetectionEventType
@@ -372,5 +373,42 @@ class DetectionReliabilityTest {
         assertTrue(events.any { it.type == DetectionEventType.CAPTURE_EVENT_CORRELATED })
         assertNotNull(events.first { it.type == DetectionEventType.OBSERVER_EVENT_RECEIVED }.correlationId)
         assertTrue(events.none { it.detail.contains("content://") || it.detail.contains(".png") || it.detail.contains(".jpg") })
+    }
+
+    @Test
+    fun `observer start records OBSERVER_REGISTERED and stops cleanly`() = runTest {
+        val observer = ScreenshotContentObserver(
+            context = app,
+            scope = this,
+            diagnostics = diagnostics
+        )
+        observer.start()
+        assertTrue(diagnostics.snapshot().any { it.type == DetectionEventType.OBSERVER_REGISTERED })
+        observer.stop()
+    }
+
+    @Test
+    fun `observer records PERMISSION_CHANGED when mediaAccessCheck denies access`() = runTest {
+        val observer = ScreenshotContentObserver(
+            context = app,
+            scope = this,
+            diagnostics = diagnostics,
+            mediaAccessCheck = { false }
+        ) {
+            ObserverScanOutcome(hasPendingRecords = false, newMatchesCount = 0, mediaAccessAvailable = false)
+        }
+
+        observer.onMediaStoreChanged(Uri.parse("content://media/external/images/media/777"))
+        advanceTimeBy(100L)
+
+        assertTrue(diagnostics.snapshot().any { it.type == DetectionEventType.PERMISSION_CHANGED && it.isError })
+    }
+
+    @Test
+    fun `FolderMatcher distinguishes excluded camera paths from OEM staging paths`() {
+        assertTrue(FolderMatcher.isExcludedCameraPath("DCIM/Camera/"))
+        assertTrue(FolderMatcher.isExcludedCameraPath("Pictures/Camera/Burst"))
+        assertFalse(FolderMatcher.isExcludedCameraPath("Pictures/.pending-173-shot.png"))
+        assertFalse(FolderMatcher.isExcludedCameraPath("Pictures/Screenshots/"))
     }
 }

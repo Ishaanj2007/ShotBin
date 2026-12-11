@@ -103,6 +103,11 @@ object FolderMatcher {
         return normPath == normCustom || normPath.startsWith("$normCustom/")
     }
 
+    fun isExcludedCameraPath(relativePath: String?): Boolean {
+        val normPath = normalizePath(relativePath)
+        return excludedCameraPaths.any { cam -> normPath == cam || normPath.startsWith("$cam/") }
+    }
+
     fun isScreenshot(
         relativePath: String?,
         displayName: String?,
@@ -123,7 +128,7 @@ object FolderMatcher {
         }
 
         // 2. Reject ordinary camera folders unless explicitly added above.
-        if (excludedCameraPaths.any { cam -> normPath == cam || normPath.startsWith("$cam/") }) {
+        if (isExcludedCameraPath(normPath)) {
             return false
         }
 
