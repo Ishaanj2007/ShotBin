@@ -37,7 +37,8 @@ class DecisionQueueCoordinator(
     private val notificationManager: ShotBinNotificationManager,
     private val diagnostics: DetectionDiagnostics,
     private val scope: CoroutineScope,
-    private val clockMillis: () -> Long = { System.currentTimeMillis() }
+    private val clockMillis: () -> Long = { System.currentTimeMillis() },
+    private val popupDeliveryCoordinator: PopupDeliveryCoordinator? = null
 ) {
     private val queueStateMutex = Mutex()
     private val presentationMutex = Mutex()
@@ -171,7 +172,7 @@ class DecisionQueueCoordinator(
             while (true) {
                 val claimed: Pair<ScreenshotEntity, Int>? = queueStateMutex.withLock {
                     screenshotDao.clearDecidedItemsFromQueue()
-                    if (overlayController.isShowing()) {
+                    if (overlayController.isShowing() || popupDeliveryCoordinator?.isForegroundShowing() == true) {
                         return
                     }
 
@@ -184,7 +185,8 @@ class DecisionQueueCoordinator(
                     }
 
                     val queueTotal = screenshotDao.countPendingDecisionQueue().coerceAtLeast(1)
-                    if (!overlayController.canDrawOverlays()) {
+                    val isForeground = popupDeliveryCoordinator?.isForegroundResumed() == true
+                    if (!isForeground && !overlayController.canDrawOverlays()) {
                         val prefs = preferencesRepository.preferencesFlow.first()
                         handleFallbackDeliveryLocked(
                             entity = next,
@@ -218,6 +220,17 @@ class DecisionQueueCoordinator(
                 val (presentingEntity, queueTotal) = claimed
                 val corrId = getCorrelationId(presentingEntity.mediaStoreId)
                 val prefs = preferencesRepository.preferencesFlow.first()
+
+                if (popupDeliveryCoordinator?.showInForeground(
+                        entity = presentingEntity,
+                        queueTotal = queueTotal,
+                        defaultTimerMillis = prefs.defaultTimerMillis,
+                        correlationId = corrId
+                    ) == true
+                ) {
+                    clearFromInAppRecovery(presentingEntity.mediaStoreId)
+                    return
+                }
 
                 val options = OverlayPopupDisplayOptions(
                     themePreset = prefs.themePreset,
@@ -402,6 +415,39 @@ class DecisionQueueCoordinator(
             screenshotDao.markDecisionCompleted(mediaStoreId)
             presentNextIfIdle()
         }
+    }
+
+    fun onForegroundPopupVisible(mediaStoreId: Long) {
+        diagnostics.record(
+            type = DetectionEventType.POPUP_DISPLAYED,
+            detail = "Foreground popup actually visible for id=$mediaStoreId",
+            correlationId = getCorrelationId(mediaStoreId)
+        )
+    }
+
+    fun onForegroundPopupKeep(mediaStoreId: Long) {
+        popupDeliveryCoordinator?.dismissForegroundIfShowing(mediaStoreId)
+        buildCallbacks(defaultTimerMillis = 0L, isPreview = false).onKeep(mediaStoreId)
+    }
+
+    fun onForegroundPopupDelete(mediaStoreId: Long) {
+        popupDeliveryCoordinator?.dismissForegroundIfShowing(mediaStoreId)
+        buildCallbacks(defaultTimerMillis = 0L, isPreview = false).onDelete(mediaStoreId)
+    }
+
+    fun onForegroundPopupTimer(mediaStoreId: Long, durationMillis: Long) {
+        popupDeliveryCoordinator?.dismissForegroundIfShowing(mediaStoreId)
+        buildCallbacks(defaultTimerMillis = durationMillis, isPreview = false).onSelectTimer(mediaStoreId, durationMillis, false)
+    }
+
+    fun onForegroundPopupTimeout(mediaStoreId: Long) {
+        popupDeliveryCoordinator?.dismissForegroundIfShowing(mediaStoreId)
+        buildCallbacks(defaultTimerMillis = 0L, isPreview = false).onPopupTimeout(mediaStoreId)
+    }
+
+    fun onForegroundPopupManualDismiss(mediaStoreId: Long) {
+        popupDeliveryCoordinator?.dismissForegroundIfShowing(mediaStoreId)
+        buildCallbacks(defaultTimerMillis = 0L, isPreview = false).onPopupManualDismiss(mediaStoreId)
     }
 
     private fun buildCallbacks(

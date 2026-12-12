@@ -12,9 +12,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     entities = [
         ScreenshotEntity::class,
         FolderSourceEntity::class,
-        DeletionEventEntity::class
+        DeletionEventEntity::class,
+        VolumeCheckpointEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(ShotBinTypeConverters::class)
@@ -22,6 +23,7 @@ abstract class ShotBinDatabase : RoomDatabase() {
     abstract fun screenshotDao(): ScreenshotDao
     abstract fun folderSourceDao(): FolderSourceDao
     abstract fun deletionEventDao(): DeletionEventDao
+    abstract fun volumeCheckpointDao(): VolumeCheckpointDao
 
     companion object {
         private const val THIRTY_DAYS_MILLIS: Long = 30L * 24L * 60L * 60L * 1000L
@@ -111,6 +113,30 @@ abstract class ShotBinDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    ALTER TABLE screenshots
+                    ADD COLUMN volumeName TEXT NOT NULL DEFAULT 'external_primary'
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS index_screenshots_volumeName_mediaStoreId ON screenshots(volumeName, mediaStoreId)"
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS volume_checkpoints (
+                        volumeName TEXT NOT NULL PRIMARY KEY,
+                        mediaStoreVersion TEXT NOT NULL,
+                        lastGeneration INTEGER NOT NULL,
+                        updatedAtMillis INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         @Volatile
         private var INSTANCE: ShotBinDatabase? = null
 
@@ -121,7 +147,7 @@ abstract class ShotBinDatabase : RoomDatabase() {
                     ShotBinDatabase::class.java,
                     "shotbin_local.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
                     .also { INSTANCE = it }
             }

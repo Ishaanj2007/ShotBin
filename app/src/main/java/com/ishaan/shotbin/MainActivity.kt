@@ -43,6 +43,7 @@ import com.ishaan.shotbin.platform.updates.UpdateNotificationManager
 import com.ishaan.shotbin.ui.HomeTab
 import com.ishaan.shotbin.ui.ShotBinEffect
 import com.ishaan.shotbin.ui.ShotBinViewModel
+import com.ishaan.shotbin.ui.components.ForegroundDecisionPopupHost
 import com.ishaan.shotbin.ui.components.ScreenshotDetailBottomSheet
 import com.ishaan.shotbin.ui.components.TimerPickerBottomSheet
 import com.ishaan.shotbin.ui.components.UpdateAvailableDialog
@@ -564,6 +565,21 @@ class MainActivity : ComponentActivity() {
                             onDismissLater = viewModel::dismissUpdateDialog
                         )
                     }
+
+                    // Priority 1 Foreground Activity Popup Host (no TYPE_APPLICATION_OVERLAY over ShotBin itself)
+                    val appContainer = (application as ShotBinApplication).container
+                    val foregroundPopup by appContainer.popupDeliveryCoordinator.foregroundPopupState.collectAsStateWithLifecycle()
+                    foregroundPopup?.let { popupState ->
+                        ForegroundDecisionPopupHost(
+                            state = popupState,
+                            onKeep = appContainer.decisionQueueCoordinator::onForegroundPopupKeep,
+                            onDelete = appContainer.decisionQueueCoordinator::onForegroundPopupDelete,
+                            onSelectTimer = appContainer.decisionQueueCoordinator::onForegroundPopupTimer,
+                            onTimeout = appContainer.decisionQueueCoordinator::onForegroundPopupTimeout,
+                            onManualDismiss = appContainer.decisionQueueCoordinator::onForegroundPopupManualDismiss,
+                            onVisible = appContainer.decisionQueueCoordinator::onForegroundPopupVisible
+                        )
+                    }
                 }
             }
         }
@@ -571,8 +587,14 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        (application as ShotBinApplication).container.popupDeliveryCoordinator.setForegroundResumed(true)
         viewModel.onAppForeground()
         viewModel.checkForUpdatesOnForeground()
+    }
+
+    override fun onPause() {
+        (application as ShotBinApplication).container.popupDeliveryCoordinator.setForegroundResumed(false)
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent) {

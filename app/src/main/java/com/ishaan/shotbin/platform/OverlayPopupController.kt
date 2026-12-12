@@ -1391,7 +1391,18 @@ open class OverlayPopupController(
             insets
         }
 
-        startCountdown(ScreenshotLifecycleEngine.POPUP_AUTO_KEEP_TIMEOUT_MILLIS)
+        rootContainer.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                if (!actionCommitted && !timerPausedForSelection && activeTimer == null) {
+                    startCountdown(ScreenshotLifecycleEngine.POPUP_AUTO_KEEP_TIMEOUT_MILLIS)
+                }
+            }
+
+            override fun onViewDetachedFromWindow(v: View) {
+                activeTimer?.cancel()
+                activeTimer = null
+            }
+        })
         return rootContainer
     }
 

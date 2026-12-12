@@ -57,12 +57,14 @@ enum class DecisionQueueState {
     tableName = "screenshots",
     indices = [
         Index(value = ["sourceId"]),
-        Index(value = ["decisionQueueState"])
+        Index(value = ["decisionQueueState"]),
+        Index(value = ["volumeName", "mediaStoreId"], unique = true)
     ]
 )
 data class ScreenshotEntity(
     @PrimaryKey
     val mediaStoreId: Long,
+    val volumeName: String = "external_primary",
     val contentUri: String,
     val displayName: String,
     val relativePath: String,
@@ -113,6 +115,15 @@ data class DeletionEventEntity(
     val eventType: DeletionEventType,
     val bytesReclaimed: Long = 0L,
     val occurredAtMillis: Long
+)
+
+@Entity(tableName = "volume_checkpoints")
+data class VolumeCheckpointEntity(
+    @PrimaryKey
+    val volumeName: String,
+    val mediaStoreVersion: String,
+    val lastGeneration: Long,
+    val updatedAtMillis: Long
 )
 
 class ShotBinTypeConverters {

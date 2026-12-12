@@ -1,0 +1,70 @@
+package com.ishaan.shotbin.platform
+
+import com.ishaan.shotbin.data.local.ScreenshotEntity
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.concurrent.atomic.AtomicBoolean
+
+data class ForegroundPopupState(
+    val entity: ScreenshotEntity,
+    val queuePosition: Int,
+    val queueTotal: Int,
+    val defaultTimerMillis: Long,
+    val correlationId: String?
+)
+
+/**
+ * Coordinates lifecycle-aware popup presentation host selection:
+ * - Priority 1: Foreground Activity Compose host when ShotBin is RESUMED.
+ * - Priority 2: Background WindowManager overlay (`TYPE_APPLICATION_OVERLAY`) when permitted.
+ * - Priority 3: Notification fallback / in-app Pending recovery.
+ */
+class PopupDeliveryCoordinator(
+    private val diagnostics: DetectionDiagnostics
+) {
+    private val foregroundResumed = AtomicBoolean(false)
+    private val _foregroundPopupState = MutableStateFlow<ForegroundPopupState?>(null)
+    val foregroundPopupState: StateFlow<ForegroundPopupState?> = _foregroundPopupState.asStateFlow()
+
+    fun setForegroundResumed(resumed: Boolean) {
+        foregroundResumed.set(resumed)
+        if (!resumed && _foregroundPopupState.value != null) {
+            // Technical lifecycle pause/destruction: clear UI host without marking Kept
+            _foregroundPopupState.value = null
+        }
+    }
+
+    fun isForegroundResumed(): Boolean = foregroundResumed.get()
+
+    fun isForegroundShowing(): Boolean = _foregroundPopupState.value != null
+
+    fun showInForeground(
+        entity: ScreenshotEntity,
+        queueTotal: Int,
+        defaultTimerMillis: Long,
+        correlationId: String?
+    ): Boolean {
+        if (!foregroundResumed.get()) return false
+        _foregroundPopupState.value = ForegroundPopupState(
+            entity = entity,
+            queuePosition = 1,
+            queueTotal = queueTotal,
+            defaultTimerMillis = defaultTimerMillis,
+            correlationId = correlationId
+        )
+        diagnostics.record(
+            type = DetectionEventType.POPUP_ATTACHMENT_SUCCEEDED,
+            detail = "Foreground Activity host selected for id=${entity.mediaStoreId} (queue=$queueTotal)",
+            correlationId = correlationId
+        )
+        return true
+    }
+
+    fun dismissForegroundIfShowing(mediaStoreId: Long? = null) {
+        val current = _foregroundPopupState.value ?: return
+        if (mediaStoreId == null || current.entity.mediaStoreId == mediaStoreId) {
+            _foregroundPopupState.value = null
+        }
+    }
+}

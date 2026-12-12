@@ -20,9 +20,11 @@ import com.ishaan.shotbin.platform.DetectionDiagnostics
 import com.ishaan.shotbin.platform.DetectionEventType
 import com.ishaan.shotbin.platform.MediaAccessLevel
 import com.ishaan.shotbin.platform.MediaDeletionCoordinator
+import com.ishaan.shotbin.platform.MediaStoreReconciler
 import com.ishaan.shotbin.platform.MediaStoreScanner
 import com.ishaan.shotbin.platform.ObserverScanOutcome
 import com.ishaan.shotbin.platform.OverlayPopupController
+import com.ishaan.shotbin.platform.PopupDeliveryCoordinator
 import com.ishaan.shotbin.platform.SafFolderScanner
 import com.ishaan.shotbin.platform.ScreenshotContentObserver
 import com.ishaan.shotbin.platform.ScreenshotDetectionCoordinator
@@ -69,6 +71,13 @@ class ShotBinContainer(private val app: Application) {
     @Volatile
     var deletionCoordinator: MediaDeletionCoordinator = MediaDeletionCoordinator(app)
     val overlayController: OverlayPopupController = OverlayPopupController(app)
+    val popupDeliveryCoordinator: PopupDeliveryCoordinator = PopupDeliveryCoordinator(detectionDiagnostics)
+    val mediaStoreReconciler: MediaStoreReconciler = MediaStoreReconciler(
+        context = app,
+        mediaScanner = mediaScanner,
+        checkpointDao = database.volumeCheckpointDao(),
+        diagnostics = detectionDiagnostics
+    )
 
     // GitHub release update system (strictly separated from screenshot lifecycle)
     val updatePreferences: UpdatePreferences = UpdatePreferences(app)
@@ -100,7 +109,8 @@ class ShotBinContainer(private val app: Application) {
         overlayController = overlayController,
         notificationManager = notificationManager,
         diagnostics = detectionDiagnostics,
-        scope = appScope
+        scope = appScope,
+        popupDeliveryCoordinator = popupDeliveryCoordinator
     )
 
     val folderSourceRepository: FolderSourceRepository = FolderSourceRepository(
