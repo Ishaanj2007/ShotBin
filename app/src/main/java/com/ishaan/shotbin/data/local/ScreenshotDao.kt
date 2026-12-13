@@ -143,6 +143,21 @@ interface ScreenshotDao {
     @Query(
         """
         UPDATE screenshots
+        SET decisionQueueState = 'QUEUED',
+            decisionQueuedAtMillis = COALESCE(decisionQueuedAtMillis, :queuedAtMillis)
+        WHERE mediaStoreId = :mediaStoreId
+          AND lifecycleState = 'PENDING_DECISION'
+          AND decisionQueueState = 'NONE'
+        """
+    )
+    suspend fun enqueueIfNotQueued(
+        mediaStoreId: Long,
+        queuedAtMillis: Long
+    ): Int
+
+    @Query(
+        """
+        UPDATE screenshots
         SET decisionQueueState = 'PRESENTING',
             popupPresentedAtMillis = :presentedAtMillis
         WHERE mediaStoreId = :mediaStoreId

@@ -27,11 +27,17 @@ class PopupDeliveryCoordinator(
     private val _foregroundPopupState = MutableStateFlow<ForegroundPopupState?>(null)
     val foregroundPopupState: StateFlow<ForegroundPopupState?> = _foregroundPopupState.asStateFlow()
 
+    @Volatile
+    var onHostClearedWithoutDecision: ((Long) -> Unit)? = null
+
     fun setForegroundResumed(resumed: Boolean) {
         foregroundResumed.set(resumed)
-        if (!resumed && _foregroundPopupState.value != null) {
-            // Technical lifecycle pause/destruction: clear UI host without marking Kept
+        val cleared = _foregroundPopupState.value
+        if (!resumed && cleared != null) {
+            // Technical lifecycle pause/destruction: clear UI host without marking Kept,
+            // and notify DecisionQueueCoordinator so the item re-queues for overlay/notification.
             _foregroundPopupState.value = null
+            onHostClearedWithoutDecision?.invoke(cleared.entity.mediaStoreId)
         }
     }
 
@@ -46,6 +52,10 @@ class PopupDeliveryCoordinator(
         correlationId: String?
     ): Boolean {
         if (!foregroundResumed.get()) return false
+        val current = _foregroundPopupState.value
+        if (current != null && current.entity.mediaStoreId != entity.mediaStoreId) {
+            return false
+        }
         _foregroundPopupState.value = ForegroundPopupState(
             entity = entity,
             queuePosition = 1,

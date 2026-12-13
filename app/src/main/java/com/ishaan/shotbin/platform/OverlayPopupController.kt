@@ -249,6 +249,8 @@ open class OverlayPopupController(
         fun onPopupManualDismiss(mediaStoreId: Long)
         fun onPositionSaved(centerXFraction: Float, centerYFraction: Float) {}
         fun onAttachFailed(mediaStoreId: Long) {}
+        fun onTimerStarted(mediaStoreId: Long) {}
+        fun onHostRemovedWithoutDecision(mediaStoreId: Long) {}
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -1395,12 +1397,16 @@ open class OverlayPopupController(
             override fun onViewAttachedToWindow(v: View) {
                 if (!actionCommitted && !timerPausedForSelection && activeTimer == null) {
                     startCountdown(ScreenshotLifecycleEngine.POPUP_AUTO_KEEP_TIMEOUT_MILLIS)
+                    callbacks.onTimerStarted(entity.mediaStoreId)
                 }
             }
 
             override fun onViewDetachedFromWindow(v: View) {
                 activeTimer?.cancel()
                 activeTimer = null
+                if (!actionCommitted) {
+                    callbacks.onHostRemovedWithoutDecision(entity.mediaStoreId)
+                }
             }
         })
         return rootContainer

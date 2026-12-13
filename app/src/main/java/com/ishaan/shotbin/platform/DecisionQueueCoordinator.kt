@@ -1,5 +1,6 @@
 package com.ishaan.shotbin.platform
 
+import android.os.SystemClock
 import com.ishaan.shotbin.data.local.DecisionQueueState
 import com.ishaan.shotbin.data.local.LifecycleState
 import com.ishaan.shotbin.data.local.ScreenshotDao
@@ -46,10 +47,71 @@ class DecisionQueueCoordinator(
     private val inAppRecoveryIds = linkedSetOf<Long>()
     private val correlationLock = Any()
     private val correlationIdsByMediaId = LinkedHashMap<Long, String>()
+    private val queuedAtMonotonicByMediaId = LinkedHashMap<Long, Long>()
+    private val visibleAtMonotonicByMediaId = LinkedHashMap<Long, Long>()
+    @Volatile
+    private var activePresentingMediaId: Long? = null
+    private val activeDecisionClaimed = AtomicBoolean(false)
     private val _inAppRecoveryCount = MutableStateFlow(0)
 
     /** Count of newly captured screenshots left in Pending because neither overlay nor notifications could be shown. */
     val inAppRecoveryCount: StateFlow<Int> = _inAppRecoveryCount.asStateFlow()
+
+    init {
+        popupDeliveryCoordinator?.onHostClearedWithoutDecision = { mediaStoreId ->
+            handleHostRemovedWithoutDecision(
+                mediaStoreId = mediaStoreId,
+                hostType = "FOREGROUND_ACTIVITY",
+                reason = "foreground_paused"
+            )
+        }
+    }
+
+    private fun monotonicNowMillis(): Long =
+        runCatching { SystemClock.elapsedRealtime() }.getOrElse { System.nanoTime() / 1_000_000L }
+
+    private fun handleHostRemovedWithoutDecision(
+        mediaStoreId: Long,
+        hostType: String,
+        reason: String
+    ) {
+        synchronized(correlationLock) {
+            if (activePresentingMediaId != mediaStoreId || activeDecisionClaimed.get()) {
+                return
+            }
+            activePresentingMediaId = null
+            visibleAtMonotonicByMediaId.remove(mediaStoreId)
+        }
+        val corrId = getCorrelationId(mediaStoreId)
+        scope.launch {
+            val requeued = queueStateMutex.withLock {
+                screenshotDao.requeueStalePresentingDecisions()
+            }
+            diagnostics.record(
+                type = DetectionEventType.HOST_UNAVAILABLE,
+                detail = "$hostType host removed before decision for id=$mediaStoreId ($reason)",
+                correlationId = corrId
+            )
+            diagnostics.record(
+                type = DetectionEventType.POPUP_HOST_REMOVED,
+                detail = "Host=$hostType removed without decision for id=$mediaStoreId (reason=$reason)",
+                correlationId = corrId
+            )
+            diagnostics.record(
+                type = DetectionEventType.ACTIVE_POPUP_RELEASED,
+                detail = "Released active popup id=$mediaStoreId (reason=$reason, requeued=$requeued)",
+                correlationId = corrId
+            )
+            if (requeued > 0) {
+                diagnostics.record(
+                    type = DetectionEventType.POPUP_REQUEUED,
+                    detail = "Requeued id=$mediaStoreId from PRESENTING -> QUEUED after $reason",
+                    correlationId = corrId
+                )
+            }
+            presentNextIfIdle()
+        }
+    }
 
     fun clearInAppRecoveryNotice() {
         synchronized(recoveryLock) {
@@ -88,7 +150,48 @@ class DecisionQueueCoordinator(
         synchronized(correlationLock) { correlationIdsByMediaId[mediaStoreId] }
 
     private fun clearCorrelationId(mediaStoreId: Long) {
-        synchronized(correlationLock) { correlationIdsByMediaId.remove(mediaStoreId) }
+        synchronized(correlationLock) {
+            correlationIdsByMediaId.remove(mediaStoreId)
+            queuedAtMonotonicByMediaId.remove(mediaStoreId)
+            visibleAtMonotonicByMediaId.remove(mediaStoreId)
+        }
+    }
+
+    private fun claimActiveDecision(mediaStoreId: Long): Boolean {
+        synchronized(correlationLock) {
+            if (activePresentingMediaId == mediaStoreId) {
+                if (!activeDecisionClaimed.compareAndSet(false, true)) {
+                    return false
+                }
+            }
+            return true
+        }
+    }
+
+    private fun releaseActivePopup(
+        mediaStoreId: Long,
+        reason: String,
+        resolved: Boolean
+    ) {
+        val corrId = getCorrelationId(mediaStoreId)
+        val visibleMs = synchronized(correlationLock) {
+            if (activePresentingMediaId == mediaStoreId) {
+                activePresentingMediaId = null
+            }
+            visibleAtMonotonicByMediaId.remove(mediaStoreId)?.let { (monotonicNowMillis() - it).coerceAtLeast(0L) }
+        }
+        if (resolved) {
+            diagnostics.record(
+                type = DetectionEventType.ACTIVE_POPUP_RESOLVED,
+                detail = "Resolved popup id=$mediaStoreId (reason=$reason, visibleMs=${visibleMs ?: 0L})",
+                correlationId = corrId
+            )
+        }
+        diagnostics.record(
+            type = DetectionEventType.ACTIVE_POPUP_RELEASED,
+            detail = "Released active popup id=$mediaStoreId (reason=$reason, visibleMs=${visibleMs ?: 0L})",
+            correlationId = corrId
+        )
     }
 
     /**
@@ -97,11 +200,23 @@ class DecisionQueueCoordinator(
      * - Re-queues any PENDING_DECISION row that was mid-presentation when the process died.
      */
     suspend fun recoverQueueOnStartup() {
-        queueStateMutex.withLock {
+        val requeued = queueStateMutex.withLock {
             screenshotDao.clearDecidedItemsFromQueue()
-            if (!overlayController.isShowing()) {
+            if (!overlayController.isShowing() && popupDeliveryCoordinator?.isForegroundShowing() != true) {
                 screenshotDao.requeueStalePresentingDecisions()
+            } else {
+                0
             }
+        }
+        if (requeued > 0) {
+            synchronized(correlationLock) {
+                activePresentingMediaId = null
+                activeDecisionClaimed.set(false)
+            }
+            diagnostics.record(
+                type = DetectionEventType.POPUP_QUEUE_RECOVERED,
+                detail = "Recovered $requeued stale PRESENTING queue item(s) back to QUEUED"
+            )
         }
     }
 
@@ -123,35 +238,61 @@ class DecisionQueueCoordinator(
                 .thenBy { it.mediaStoreId }
         )
         val now = clockMillis()
-        val overlayAlreadyActive = overlayController.isShowing()
+        val overlayAlreadyActive = overlayController.isShowing() || popupDeliveryCoordinator?.isForegroundShowing() == true
         queueStateMutex.withLock {
             for (entity in ordered) {
                 val corrId = correlationIds[entity.mediaStoreId]
                 rememberCorrelationId(entity.mediaStoreId, corrId)
-                val updatedRows = screenshotDao.updateDecisionQueueState(
+                val insertedToQueue = screenshotDao.enqueueIfNotQueued(
                     mediaStoreId = entity.mediaStoreId,
-                    queueState = DecisionQueueState.QUEUED,
                     queuedAtMillis = now
                 )
-                if (updatedRows > 0) {
+                if (insertedToQueue > 0) {
+                    val queueDepth = screenshotDao.countPendingDecisionQueue().coerceAtLeast(1)
+                    val activeId = activePresentingMediaId
+                    synchronized(correlationLock) {
+                        queuedAtMonotonicByMediaId.putIfAbsent(entity.mediaStoreId, monotonicNowMillis())
+                    }
                     diagnostics.record(
                         type = DetectionEventType.POPUP_QUEUED,
-                        detail = "Queued screenshot id=${entity.mediaStoreId} for decision (overlayActive=$overlayAlreadyActive)",
+                        detail = "Queued screenshot id=${entity.mediaStoreId} (pos=$queueDepth, activeId=${activeId ?: "none"}, overlayActive=$overlayAlreadyActive)",
                         correlationId = corrId
                     )
-                    if (overlayAlreadyActive) {
+                    diagnostics.record(
+                        type = DetectionEventType.POPUP_QUEUE_ENTERED,
+                        detail = "Entered queue id=${entity.mediaStoreId} (pos=$queueDepth, state=NONE->QUEUED, reason=fresh_capture)",
+                        correlationId = corrId
+                    )
+                    diagnostics.record(
+                        type = DetectionEventType.POPUP_REQUEST_ACCEPTED,
+                        detail = "Popup request accepted for id=${entity.mediaStoreId} (pos=$queueDepth)",
+                        correlationId = corrId
+                    )
+                    if (overlayAlreadyActive || activeId != null) {
                         diagnostics.record(
                             type = DetectionEventType.POPUP_QUEUE_BLOCKED_BY_ACTIVE,
-                            detail = "Screenshot id=${entity.mediaStoreId} queued behind active popup",
+                            detail = "Screenshot id=${entity.mediaStoreId} queued behind active id=${activeId ?: "host"} (pos=$queueDepth)",
                             correlationId = corrId
                         )
                     }
                 } else {
-                    diagnostics.record(
-                        type = DetectionEventType.DECISION_LEFT_PENDING_IN_APP,
-                        detail = "Queue rejected screenshot id=${entity.mediaStoreId} (not in PENDING_DECISION)",
-                        correlationId = corrId
-                    )
+                    val existing = screenshotDao.getById(entity.mediaStoreId)
+                    if (existing != null &&
+                        existing.lifecycleState == LifecycleState.PENDING_DECISION &&
+                        existing.decisionQueueState != DecisionQueueState.NONE
+                    ) {
+                        diagnostics.record(
+                            type = DetectionEventType.DUPLICATE_IGNORED,
+                            detail = "Duplicate enqueue ignored for id=${entity.mediaStoreId} (queueState=${existing.decisionQueueState})",
+                            correlationId = corrId
+                        )
+                    } else {
+                        diagnostics.record(
+                            type = DetectionEventType.QUEUE_REJECTED,
+                            detail = "Queue rejected screenshot id=${entity.mediaStoreId} (not in PENDING_DECISION)",
+                            correlationId = corrId
+                        )
+                    }
                 }
             }
         }
@@ -219,6 +360,24 @@ class DecisionQueueCoordinator(
 
                 val (presentingEntity, queueTotal) = claimed
                 val corrId = getCorrelationId(presentingEntity.mediaStoreId)
+                val queueWaitMs = synchronized(correlationLock) {
+                    activePresentingMediaId = presentingEntity.mediaStoreId
+                    activeDecisionClaimed.set(false)
+                    queuedAtMonotonicByMediaId[presentingEntity.mediaStoreId]?.let {
+                        (monotonicNowMillis() - it).coerceAtLeast(0L)
+                    }
+                }
+                val detectedAgeMs = (clockMillis() - presentingEntity.detectedAtMillis).coerceAtLeast(0L)
+                diagnostics.record(
+                    type = DetectionEventType.POPUP_QUEUE_POSITION_CHANGED,
+                    detail = "Promoted id=${presentingEntity.mediaStoreId} (pos=1/$queueTotal, state=QUEUED->PRESENTING, queueWaitMs=${queueWaitMs ?: 0L}, detectedAgeMs=$detectedAgeMs)",
+                    correlationId = corrId
+                )
+                diagnostics.record(
+                    type = DetectionEventType.POPUP_QUEUE_ADVANCED,
+                    detail = "Queue advanced to id=${presentingEntity.mediaStoreId} (remaining=$queueTotal)",
+                    correlationId = corrId
+                )
                 val prefs = preferencesRepository.preferencesFlow.first()
 
                 if (popupDeliveryCoordinator?.showInForeground(
@@ -228,9 +387,20 @@ class DecisionQueueCoordinator(
                         correlationId = corrId
                     ) == true
                 ) {
+                    diagnostics.record(
+                        type = DetectionEventType.POPUP_HOST_SELECTED,
+                        detail = "Selected FOREGROUND_ACTIVITY host for id=${presentingEntity.mediaStoreId}",
+                        correlationId = corrId
+                    )
                     clearFromInAppRecovery(presentingEntity.mediaStoreId)
                     return
                 }
+
+                diagnostics.record(
+                    type = DetectionEventType.POPUP_HOST_SELECTED,
+                    detail = "Selected SYSTEM_OVERLAY host for id=${presentingEntity.mediaStoreId}",
+                    correlationId = corrId
+                )
 
                 val options = OverlayPopupDisplayOptions(
                     themePreset = prefs.themePreset,
@@ -263,19 +433,23 @@ class DecisionQueueCoordinator(
                 ) {
                     OverlayAttachResult.Attached -> {
                         clearFromInAppRecovery(presentingEntity.mediaStoreId)
+                        synchronized(correlationLock) {
+                            visibleAtMonotonicByMediaId.putIfAbsent(presentingEntity.mediaStoreId, monotonicNowMillis())
+                        }
                         diagnostics.record(
                             type = DetectionEventType.POPUP_ATTACHMENT_SUCCEEDED,
-                            detail = "Overlay window attached for id=${presentingEntity.mediaStoreId} (queue=$queueTotal, attachSucceeded=true)",
+                            detail = "Overlay window attached for id=${presentingEntity.mediaStoreId} (host=SYSTEM_OVERLAY, queue=$queueTotal, attachSucceeded=true)",
                             correlationId = corrId
                         )
                         diagnostics.record(
                             type = DetectionEventType.POPUP_DISPLAYED,
-                            detail = "Displayed floating popup for id=${presentingEntity.mediaStoreId} (queue=$queueTotal)",
+                            detail = "Displayed floating popup for id=${presentingEntity.mediaStoreId} (host=SYSTEM_OVERLAY, queue=$queueTotal)",
                             correlationId = corrId
                         )
                         return
                     }
                     OverlayAttachResult.PermissionDenied -> {
+                        releaseActivePopup(presentingEntity.mediaStoreId, reason = "permission_denied", resolved = false)
                         diagnostics.record(
                             type = DetectionEventType.POPUP_ATTACHMENT_FAILED,
                             detail = "Overlay attachment aborted: permission denied for id=${presentingEntity.mediaStoreId}",
@@ -291,9 +465,16 @@ class DecisionQueueCoordinator(
                         }
                     }
                     is OverlayAttachResult.Failed -> {
+                        releaseActivePopup(presentingEntity.mediaStoreId, reason = "attach_failed", resolved = false)
                         diagnostics.record(
                             type = DetectionEventType.POPUP_ATTACHMENT_FAILED,
                             detail = "Overlay WindowManager attach failed for id=${presentingEntity.mediaStoreId} (${attachResult.reason})",
+                            isError = true,
+                            correlationId = corrId
+                        )
+                        diagnostics.record(
+                            type = DetectionEventType.POPUP_PRESENTATION_FAILED,
+                            detail = "Presentation failed for id=${presentingEntity.mediaStoreId} (${attachResult.reason})",
                             isError = true,
                             correlationId = corrId
                         )
@@ -409,6 +590,7 @@ class DecisionQueueCoordinator(
      */
     fun onExternalDecision(mediaStoreId: Long) {
         clearFromInAppRecovery(mediaStoreId)
+        releaseActivePopup(mediaStoreId, reason = "external_decision", resolved = true)
         clearCorrelationId(mediaStoreId)
         overlayController.dismissIfShowing(mediaStoreId)
         scope.launch {
@@ -418,10 +600,19 @@ class DecisionQueueCoordinator(
     }
 
     fun onForegroundPopupVisible(mediaStoreId: Long) {
+        val corrId = getCorrelationId(mediaStoreId)
+        synchronized(correlationLock) {
+            visibleAtMonotonicByMediaId.putIfAbsent(mediaStoreId, monotonicNowMillis())
+        }
         diagnostics.record(
             type = DetectionEventType.POPUP_DISPLAYED,
-            detail = "Foreground popup actually visible for id=$mediaStoreId",
-            correlationId = getCorrelationId(mediaStoreId)
+            detail = "Foreground popup actually visible for id=$mediaStoreId (host=FOREGROUND_ACTIVITY)",
+            correlationId = corrId
+        )
+        diagnostics.record(
+            type = DetectionEventType.POPUP_TIMER_STARTED,
+            detail = "5s auto-Keep countdown started on visibility for id=$mediaStoreId (host=FOREGROUND_ACTIVITY)",
+            correlationId = corrId
         )
     }
 
@@ -457,11 +648,13 @@ class DecisionQueueCoordinator(
 
         private val decisionHandled = AtomicBoolean(false)
 
-        private fun claimDecisionOnce(): Boolean = decisionHandled.compareAndSet(false, true)
+        private fun claimDecisionOnce(mediaStoreId: Long): Boolean =
+            decisionHandled.compareAndSet(false, true) && claimActiveDecision(mediaStoreId)
 
         override fun onKeep(mediaStoreId: Long) {
-            if (isPreview || !claimDecisionOnce()) return
+            if (isPreview || !claimDecisionOnce(mediaStoreId)) return
             clearFromInAppRecovery(mediaStoreId)
+            releaseActivePopup(mediaStoreId, reason = "user_keep", resolved = true)
             clearCorrelationId(mediaStoreId)
             scope.launch {
                 lifecycleEngine.markKept(mediaStoreId, clearNotification = true)
@@ -471,8 +664,9 @@ class DecisionQueueCoordinator(
         }
 
         override fun onDelete(mediaStoreId: Long) {
-            if (isPreview || !claimDecisionOnce()) return
+            if (isPreview || !claimDecisionOnce(mediaStoreId)) return
             clearFromInAppRecovery(mediaStoreId)
+            releaseActivePopup(mediaStoreId, reason = "user_delete", resolved = true)
             clearCorrelationId(mediaStoreId)
             scope.launch {
                 lifecycleEngine.moveToInAppTrash(mediaStoreId)
@@ -486,7 +680,8 @@ class DecisionQueueCoordinator(
             durationMillis: Long,
             isCustomSelection: Boolean
         ) {
-            if (isPreview || durationMillis < 60_000L || !claimDecisionOnce()) return
+            if (isPreview || durationMillis < 60_000L || !claimDecisionOnce(mediaStoreId)) return
+            releaseActivePopup(mediaStoreId, reason = "user_timer", resolved = true)
             scope.launch {
                 val updated = runCatching {
                     lifecycleEngine.assignTimer(
@@ -522,8 +717,14 @@ class DecisionQueueCoordinator(
         }
 
         override fun onPopupTimeout(mediaStoreId: Long) {
-            if (isPreview || !claimDecisionOnce()) return
+            if (isPreview || !claimDecisionOnce(mediaStoreId)) return
             clearFromInAppRecovery(mediaStoreId)
+            diagnostics.record(
+                type = DetectionEventType.POPUP_TIMER_COMPLETED,
+                detail = "5s auto-Keep countdown completed for id=$mediaStoreId",
+                correlationId = getCorrelationId(mediaStoreId)
+            )
+            releaseActivePopup(mediaStoreId, reason = "timeout_keep", resolved = true)
             clearCorrelationId(mediaStoreId)
             scope.launch {
                 val kept = lifecycleEngine.onPopupTimeout(mediaStoreId)
@@ -536,8 +737,14 @@ class DecisionQueueCoordinator(
         }
 
         override fun onPopupManualDismiss(mediaStoreId: Long) {
-            if (isPreview || !claimDecisionOnce()) return
+            if (isPreview || !claimDecisionOnce(mediaStoreId)) return
             clearFromInAppRecovery(mediaStoreId)
+            diagnostics.record(
+                type = DetectionEventType.POPUP_MANUALLY_DISMISSED,
+                detail = "Popup manually dismissed (Keep) for id=$mediaStoreId",
+                correlationId = getCorrelationId(mediaStoreId)
+            )
+            releaseActivePopup(mediaStoreId, reason = "manual_dismiss_keep", resolved = true)
             clearCorrelationId(mediaStoreId)
             scope.launch {
                 val kept = lifecycleEngine.onPopupDismissed(mediaStoreId)
@@ -549,6 +756,27 @@ class DecisionQueueCoordinator(
             }
         }
 
+        override fun onTimerStarted(mediaStoreId: Long) {
+            if (isPreview) return
+            synchronized(correlationLock) {
+                visibleAtMonotonicByMediaId.putIfAbsent(mediaStoreId, monotonicNowMillis())
+            }
+            diagnostics.record(
+                type = DetectionEventType.POPUP_TIMER_STARTED,
+                detail = "5s auto-Keep countdown started on attach for id=$mediaStoreId (host=SYSTEM_OVERLAY)",
+                correlationId = getCorrelationId(mediaStoreId)
+            )
+        }
+
+        override fun onHostRemovedWithoutDecision(mediaStoreId: Long) {
+            if (isPreview) return
+            handleHostRemovedWithoutDecision(
+                mediaStoreId = mediaStoreId,
+                hostType = "SYSTEM_OVERLAY",
+                reason = "overlay_detached"
+            )
+        }
+
         override fun onPositionSaved(centerXFraction: Float, centerYFraction: Float) {
             scope.launch {
                 preferencesRepository.setPopupPosition(centerXFraction, centerYFraction)
@@ -556,7 +784,8 @@ class DecisionQueueCoordinator(
         }
 
         override fun onAttachFailed(mediaStoreId: Long) {
-            if (isPreview || !claimDecisionOnce()) return
+            if (isPreview || !claimDecisionOnce(mediaStoreId)) return
+            releaseActivePopup(mediaStoreId, reason = "attach_failed_callback", resolved = false)
             scope.launch {
                 queueStateMutex.withLock {
                     val entity = screenshotDao.getById(mediaStoreId)
