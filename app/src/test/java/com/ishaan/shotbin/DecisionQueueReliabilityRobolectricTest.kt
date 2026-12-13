@@ -575,4 +575,160 @@ class DecisionQueueReliabilityRobolectricTest {
         assertEquals(OverlayAttachResult.PermissionDenied, result)
         assertFalse(controller.isShowing())
     }
+
+    @Test
+    fun `duplicate enqueue is idempotent and FIFO ordering advances one active popup at a time`() = runTest {
+        val capturedCallbacks = mutableListOf<Pair<Long, OverlayPopupController.Callbacks>>()
+        var showingId: Long? = null
+        val controller = object : OverlayPopupController(app, overlayPermissionCheck = { true }) {
+            override fun isShowing(): Boolean = showingId != null
+            override suspend fun showForScreenshotAndAwaitAttach(
+                entity: ScreenshotEntity,
+                options: OverlayPopupDisplayOptions,
+                callbacks: Callbacks
+            ): OverlayAttachResult {
+                showingId = entity.mediaStoreId
+                capturedCallbacks.add(entity.mediaStoreId to callbacks)
+                callbacks.onTimerStarted(entity.mediaStoreId)
+                return OverlayAttachResult.Attached
+            }
+        }
+        val workingNotifications = ShotBinNotificationManager(
+            context = app,
+            permissionCheck = { true },
+            notificationsEnabledCheck = { true },
+            channelEnabledCheck = { true },
+            notifyPoster = { _, _ -> }
+        )
+        val coordinator = DecisionQueueCoordinator(
+            screenshotDao = db.screenshotDao(),
+            lifecycleEngine = lifecycleEngine,
+            preferencesRepository = preferencesRepository,
+            overlayController = controller,
+            notificationManager = workingNotifications,
+            diagnostics = diagnostics,
+            scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)),
+            clockMillis = { nowMillis }
+        )
+
+        val first = (lifecycleEngine.onNewScreenshotDetected(candidate(901L, 0L), queueForDecisionPopup = true) as DetectionResult.NewlyTracked).entity
+        val second = (lifecycleEngine.onNewScreenshotDetected(candidate(902L, 100L), queueForDecisionPopup = true) as DetectionResult.NewlyTracked).entity
+
+        coordinator.enqueueFreshScreenshots(listOf(first, second), mapOf(901L to "c901", 902L to "c902"))
+        // Duplicate enqueue for already queued/presenting item must not duplicate queue entries
+        coordinator.enqueueFreshScreenshots(listOf(first), mapOf(901L to "c901-dup"))
+        advanceUntilIdle()
+
+        assertEquals(listOf(901L), capturedCallbacks.map { it.first })
+        assertTrue(diagnostics.snapshot().any { it.type == DetectionEventType.POPUP_TIMER_STARTED && it.correlationId == "c901" })
+        assertTrue(diagnostics.snapshot().any { it.type == DetectionEventType.DUPLICATE_IGNORED && it.correlationId == "c901-dup" })
+
+        // Duplicate dismissal callback for 901 must be ignored; second item 902 advances once
+        val cb901 = capturedCallbacks.first().second
+        showingId = null
+        cb901.onKeep(901L)
+        cb901.onKeep(901L)
+        advanceUntilIdle()
+
+        assertEquals(listOf(901L, 902L), capturedCallbacks.map { it.first })
+        assertEquals(LifecycleState.KEPT, db.screenshotDao().getById(901L)?.lifecycleState)
+        assertTrue(diagnostics.snapshot().any { it.type == DetectionEventType.ACTIVE_POPUP_RESOLVED && it.correlationId == "c901" })
+        assertTrue(diagnostics.snapshot().any { it.type == DetectionEventType.POPUP_QUEUE_ADVANCED && it.correlationId == "c902" })
+    }
+
+    @Test
+    fun `overlay detach without decision preserves PENDING_DECISION and requeues`() = runTest {
+        val capturedCallbacks = mutableListOf<OverlayPopupController.Callbacks>()
+        var showing = false
+        val controller = object : OverlayPopupController(app, overlayPermissionCheck = { true }) {
+            override fun isShowing(): Boolean = showing
+            override suspend fun showForScreenshotAndAwaitAttach(
+                entity: ScreenshotEntity,
+                options: OverlayPopupDisplayOptions,
+                callbacks: Callbacks
+            ): OverlayAttachResult {
+                showing = true
+                capturedCallbacks.add(callbacks)
+                return OverlayAttachResult.Attached
+            }
+        }
+        val workingNotifications = ShotBinNotificationManager(
+            context = app,
+            permissionCheck = { true },
+            notificationsEnabledCheck = { true },
+            channelEnabledCheck = { true },
+            notifyPoster = { _, _ -> }
+        )
+        val coordinator = DecisionQueueCoordinator(
+            screenshotDao = db.screenshotDao(),
+            lifecycleEngine = lifecycleEngine,
+            preferencesRepository = preferencesRepository,
+            overlayController = controller,
+            notificationManager = workingNotifications,
+            diagnostics = diagnostics,
+            scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)),
+            clockMillis = { nowMillis }
+        )
+
+        val entity = (lifecycleEngine.onNewScreenshotDetected(candidate(910L, 0L), queueForDecisionPopup = true) as DetectionResult.NewlyTracked).entity
+        coordinator.enqueueFreshScreenshots(listOf(entity), mapOf(910L to "c910"))
+        advanceUntilIdle()
+        assertEquals(1, capturedCallbacks.size)
+
+        // Simulate external WindowManager removal without user decision
+        showing = false
+        capturedCallbacks.first().onHostRemovedWithoutDecision(910L)
+        advanceUntilIdle()
+
+        assertEquals(LifecycleState.PENDING_DECISION, db.screenshotDao().getById(910L)?.lifecycleState)
+        assertTrue(diagnostics.snapshot().any { it.type == DetectionEventType.POPUP_HOST_REMOVED && it.correlationId == "c910" })
+        assertTrue(diagnostics.snapshot().any { it.type == DetectionEventType.POPUP_REQUEUED && it.correlationId == "c910" })
+        // Re-presented cleanly after requeue
+        assertEquals(2, capturedCallbacks.size)
+    }
+
+    @Test
+    fun `recoverQueueOnStartup recovers persisted PRESENTING item and concurrent presentNextIfIdle claims once`() = runTest {
+        val presentedIds = mutableListOf<Long>()
+        val controller = object : OverlayPopupController(app, overlayPermissionCheck = { true }) {
+            override fun isShowing(): Boolean = presentedIds.isNotEmpty()
+            override suspend fun showForScreenshotAndAwaitAttach(
+                entity: ScreenshotEntity,
+                options: OverlayPopupDisplayOptions,
+                callbacks: Callbacks
+            ): OverlayAttachResult {
+                presentedIds.add(entity.mediaStoreId)
+                return OverlayAttachResult.Attached
+            }
+        }
+        val workingNotifications = ShotBinNotificationManager(
+            context = app,
+            permissionCheck = { true },
+            notificationsEnabledCheck = { true },
+            channelEnabledCheck = { true },
+            notifyPoster = { _, _ -> }
+        )
+        val coordinator = DecisionQueueCoordinator(
+            screenshotDao = db.screenshotDao(),
+            lifecycleEngine = lifecycleEngine,
+            preferencesRepository = preferencesRepository,
+            overlayController = controller,
+            notificationManager = workingNotifications,
+            diagnostics = diagnostics,
+            scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)),
+            clockMillis = { nowMillis }
+        )
+
+        lifecycleEngine.onNewScreenshotDetected(candidate(920L, 0L), queueForDecisionPopup = true)
+        db.screenshotDao().updateDecisionQueueState(920L, DecisionQueueState.QUEUED, nowMillis)
+        db.screenshotDao().markDecisionPresenting(920L, nowMillis)
+
+        coordinator.recoverQueueOnStartup()
+        assertEquals(DecisionQueueState.QUEUED, db.screenshotDao().getById(920L)?.decisionQueueState)
+        assertTrue(diagnostics.snapshot().any { it.type == DetectionEventType.POPUP_QUEUE_RECOVERED })
+
+        coordinator.presentNextIfIdle()
+        coordinator.presentNextIfIdle()
+        assertEquals(listOf(920L), presentedIds)
+    }
 }

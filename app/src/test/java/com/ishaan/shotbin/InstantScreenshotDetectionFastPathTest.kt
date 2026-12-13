@@ -1139,4 +1139,97 @@ class InstantScreenshotDetectionFastPathTest {
         assertTrue(h.overlay.attachedIds.contains(995L))
         h.close()
     }
+
+    @Test
+    fun `reconcileFull fast-commits targeted screenshot before full scan and never double-enqueues`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val h = TestHarness(dispatcher)
+        h.establishBaseline(990L)
+        val shot = makeScreenshot(
+            id = 996L,
+            relativePath = "Pictures/Screenshots/",
+            displayName = "Screenshot_20261212_222022.png",
+            dateAddedMillis = wallNowMillis.get() - 500L
+        )
+        var committedBeforeFullScan = false
+        var attachedBeforeFullScan = false
+
+        h.scanner.singleItemHandler = { id, _, _ ->
+            if (id == 996L) SingleMediaItemResult.Resolved(shot) else SingleMediaItemResult.NotFoundYet
+        }
+        h.scanner.fullScanHandler = { _, _ ->
+            // Fast-commit must have already persisted and queued 996L before full maintenance scan runs
+            committedBeforeFullScan = kotlinx.coroutines.runBlocking { db.screenshotDao().getById(996L) != null }
+            attachedBeforeFullScan = h.overlay.attachedIds.contains(996L)
+            MediaScanSummary(
+                matchingScreenshots = listOf(shot),
+                allExistingScreenshotIds = setOf(996L),
+                hasPendingRecords = false,
+                highestObservedImageId = 996L
+            )
+        }
+        h.overlay.attachResultProvider = { OverlayAttachResult.Attached }
+
+        val outcome = h.detectionCoordinator.reconcileFull(
+            trigger = ReconciliationTrigger.WORK_MANAGER,
+            captureContext = CaptureEventContext(
+                correlationId = "wm-trig-996",
+                firstEventTimeMillis = wallNowMillis.get(),
+                latestEventTimeMillis = wallNowMillis.get(),
+                targetMediaStoreIds = setOf(996L),
+                hasCollectionEvent = false
+            )
+        )
+        advanceUntilIdle()
+
+        assertTrue(committedBeforeFullScan)
+        assertTrue(attachedBeforeFullScan)
+        assertEquals(1, outcome.newMatchesCount)
+        assertEquals(listOf(996L), h.overlay.attachedIds)
+        h.close()
+    }
+
+    @Test
+    fun `reconcileFull does not fast-commit targeted items before initial baseline completes`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val h = TestHarness(dispatcher)
+        val historical = makeScreenshot(
+            id = 997L,
+            relativePath = "Pictures/Screenshots/",
+            displayName = "Screenshot_20261201_100000.png",
+            dateAddedMillis = wallNowMillis.get() - 86_400_000L
+        )
+        var attachedDuringScan = false
+
+        h.scanner.singleItemHandler = { id, _, _ ->
+            if (id == 997L) SingleMediaItemResult.Resolved(historical) else SingleMediaItemResult.NotFoundYet
+        }
+        h.scanner.fullScanHandler = { _, _ ->
+            attachedDuringScan = h.overlay.attachedIds.isNotEmpty()
+            MediaScanSummary(
+                matchingScreenshots = listOf(historical),
+                allExistingScreenshotIds = setOf(997L),
+                hasPendingRecords = false,
+                highestObservedImageId = 997L
+            )
+        }
+        h.overlay.attachResultProvider = { OverlayAttachResult.Attached }
+
+        h.detectionCoordinator.reconcileFull(
+            trigger = ReconciliationTrigger.STARTUP,
+            captureContext = CaptureEventContext(
+                correlationId = "startup-997",
+                firstEventTimeMillis = wallNowMillis.get(),
+                latestEventTimeMillis = wallNowMillis.get(),
+                targetMediaStoreIds = setOf(997L),
+                hasCollectionEvent = false
+            )
+        )
+        advanceUntilIdle()
+
+        assertFalse(attachedDuringScan)
+        assertTrue(h.overlay.attachedIds.isEmpty())
+        assertEquals(LifecycleState.KEPT, db.screenshotDao().getById(997L)?.lifecycleState)
+        h.close()
+    }
 }

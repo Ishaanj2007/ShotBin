@@ -376,15 +376,48 @@ class DetectionReliabilityTest {
     }
 
     @Test
-    fun `observer start records OBSERVER_REGISTERED and stops cleanly`() = runTest {
+    fun `observer start records OBSERVER_REGISTERED, prevents duplicates, and stops cleanly`() = runTest {
         val observer = ScreenshotContentObserver(
             context = app,
             scope = this,
             diagnostics = diagnostics
         )
         observer.start()
-        assertTrue(diagnostics.snapshot().any { it.type == DetectionEventType.OBSERVER_REGISTERED })
+        observer.start()
+        assertTrue(observer.isRegistered())
+        assertEquals(1, diagnostics.snapshot().count { it.type == DetectionEventType.OBSERVER_REGISTERED })
         observer.stop()
+        assertFalse(observer.isRegistered())
+    }
+
+    @Test
+    fun `collection fallback wakes retry sleep immediately when new MediaStore signal arrives`() = runTest {
+        val attempts = AtomicInteger(0)
+        val observer = ScreenshotContentObserver(
+            context = app,
+            scope = this,
+            diagnostics = diagnostics,
+            debounceDelayMillis = 50L,
+            pendingBackoffMillis = listOf(5_000L, 5_000L),
+            maxRetryDurationMillis = 15_000L,
+            clockMillis = { baseNow }
+        ) {
+            val n = attempts.incrementAndGet()
+            if (n == 1) {
+                ObserverScanOutcome(hasPendingRecords = true, newMatchesCount = 0, mediaAccessAvailable = true)
+            } else {
+                ObserverScanOutcome(hasPendingRecords = false, newMatchesCount = 1, mediaAccessAvailable = true)
+            }
+        }
+
+        observer.onMediaStoreChanged(null)
+        advanceTimeBy(100L)
+        assertEquals(1, attempts.get())
+
+        // Fire a second collection event well before the 5,000ms backoff expires
+        observer.onMediaStoreChanged(null)
+        advanceTimeBy(100L)
+        assertEquals(2, attempts.get())
     }
 
     @Test
@@ -410,5 +443,35 @@ class DetectionReliabilityTest {
         assertTrue(FolderMatcher.isExcludedCameraPath("Pictures/Camera/Burst"))
         assertFalse(FolderMatcher.isExcludedCameraPath("Pictures/.pending-173-shot.png"))
         assertFalse(FolderMatcher.isExcludedCameraPath("Pictures/Screenshots/"))
+    }
+
+    @Test
+    fun `item retry limit logs RETRY_LIMIT_REACHED and subsequent new signal still processes`() = runTest {
+        val attempts = AtomicInteger(0)
+        val observer = ScreenshotContentObserver(
+            context = app,
+            scope = this,
+            diagnostics = diagnostics,
+            pendingBackoffMillis = listOf(100L),
+            maxRetryDurationMillis = 150L,
+            clockMillis = { baseNow }
+        ) {
+            val n = attempts.incrementAndGet()
+            if (n <= 2) {
+                ObserverScanOutcome(hasPendingRecords = true, newMatchesCount = 0, mediaAccessAvailable = true, pendingMediaIds = setOf(888L))
+            } else {
+                ObserverScanOutcome(hasPendingRecords = false, newMatchesCount = 1, mediaAccessAvailable = true, resolvedMediaIds = setOf(888L))
+            }
+        }
+
+        observer.onMediaStoreChanged(Uri.parse("content://media/external/images/media/888"))
+        advanceTimeBy(500L)
+        assertEquals(2, attempts.get())
+        assertTrue(diagnostics.snapshot().any { it.type == DetectionEventType.RETRY_LIMIT_REACHED })
+
+        // Subsequent new event for the same item after retry limit still succeeds
+        observer.onMediaStoreChanged(Uri.parse("content://media/external_primary/images/media/888"))
+        advanceTimeBy(50L)
+        assertEquals(3, attempts.get())
     }
 }
