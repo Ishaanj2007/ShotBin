@@ -5,13 +5,10 @@ import android.content.ContentResolver
 import android.content.ContentUris
 import android.content.Context
 import android.content.pm.PackageManager
-import android.database.ContentObserver
 import android.database.Cursor
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import androidx.core.content.ContextCompat
@@ -177,7 +174,7 @@ open class MediaStoreScanner(
         if (cursorResult.isFailure) {
             val errorClass = cursorResult.exceptionOrNull()?.javaClass?.simpleName ?: "UnknownError"
             diagnostics.record(
-                type = DetectionEventType.QUERY_FAILURE,
+                type = DetectionEventType.ITEM_QUERY_FAILED,
                 detail = "Item URI MediaStore query failed (id=$mediaStoreId, err=$errorClass)",
                 isError = true,
                 correlationId = correlationId
@@ -252,8 +249,8 @@ open class MediaStoreScanner(
 
                 if (isPendingFlag || isFreshZeroByte) {
                     diagnostics.record(
-                        type = DetectionEventType.PENDING_RECORD_ENCOUNTERED,
-                        detail = "Pending item URI id=$resolvedId (pendingFlag=$isPendingFlag, zeroByte=$isFreshZeroByte)",
+                        type = DetectionEventType.ITEM_NOT_READY,
+                        detail = "Item id=$resolvedId not ready (pendingFlag=$isPendingFlag, zeroByte=$isFreshZeroByte, sizeBytes=$sizeBytes, wallMs=$now)",
                         correlationId = correlationId
                     )
                     return finish(SingleMediaItemResult.Pending(resolvedId), status = "PendingWrite", incomplete = true)
@@ -265,7 +262,7 @@ open class MediaStoreScanner(
                 )
                 diagnostics.record(
                     type = DetectionEventType.ITEM_URI_RESOLVED,
-                    detail = "Resolved item URI id=$resolvedId (sizeBytes=$sizeBytes)",
+                    detail = "Resolved item URI id=$resolvedId (sizeBytes=$sizeBytes, pendingFlag=false, wallMs=$now)",
                     correlationId = correlationId
                 )
                 finish(
@@ -535,7 +532,7 @@ open class MediaStoreScanner(
                         existingIds.add(id)
                         diagnostics.record(
                             type = DetectionEventType.PENDING_RECORD_ENCOUNTERED,
-                            detail = "Pending screenshot record id=$id (pendingFlag=$isPendingFlag, zeroByte=$isFreshZeroByte)",
+                            detail = "Pending screenshot record id=$id (pendingFlag=$isPendingFlag, zeroByte=$isFreshZeroByte, sizeBytes=$sizeBytes, wallMs=$now)",
                             correlationId = correlationId
                         )
                         continue
@@ -823,7 +820,7 @@ open class MediaStoreScanner(
  *   before every retry and stopping immediately upon resolution, non-match, or permission revocation.
  */
 class ScreenshotContentObserver(
-    private val context: Context,
+    private val context: Context?,
     private val scope: CoroutineScope,
     private val diagnostics: DetectionDiagnostics = DetectionDiagnostics(),
     private val debounceDelayMillis: Long = DEFAULT_COLLECTION_COALESCE_MILLIS,
@@ -840,12 +837,12 @@ class ScreenshotContentObserver(
         const val DEFAULT_COLLECTION_COALESCE_MILLIS = 120L
         /** Retained alias for backwards compatibility with existing references. */
         const val DEFAULT_DEBOUNCE_MILLIS = DEFAULT_COLLECTION_COALESCE_MILLIS
-        val DEFAULT_ITEM_RETRY_BACKOFF_MILLIS = listOf(150L, 300L, 600L, 1_200L, 2_400L, 4_800L)
+        val DEFAULT_ITEM_RETRY_BACKOFF_MILLIS = listOf(100L, 200L, 400L, 800L, 1_500L, 2_500L)
         val DEFAULT_PENDING_BACKOFF_MILLIS = DEFAULT_ITEM_RETRY_BACKOFF_MILLIS
-        val DEFAULT_UNRESOLVED_URI_RETRY_MILLIS = listOf(150L, 300L, 600L, 1_200L, 2_400L)
+        val DEFAULT_UNRESOLVED_URI_RETRY_MILLIS = listOf(100L, 200L, 400L, 800L, 1_500L)
         const val DEFAULT_MAX_RETRY_DURATION_MILLIS = 16_000L
         private const val RECENTLY_RESOLVED_DEDUP_MILLIS = 1_000L
-        private const val MAX_IMMEDIATE_WAKE_RETRIES_PER_ITEM = 2
+        private const val MAX_IMMEDIATE_WAKE_RETRIES_PER_ITEM = 8
     }
 
     private class ActiveItemTracker(
@@ -854,11 +851,11 @@ class ScreenshotContentObserver(
         val firstEventTimeMillis: Long,
         var latestEventTimeMillis: Long,
         var version: Long = 1L,
+        var pendingSignal: Boolean = false,
         var wakeSignal: CompletableDeferred<Unit>? = null,
         var job: Job? = null
     )
 
-    private var registered = false
     private val stateLock = Any()
     private var correlationCounter: Long = 0L
 
@@ -868,42 +865,27 @@ class ScreenshotContentObserver(
 
     // Collection-level fallback worker state
     private var collectionWorkerJob: Job? = null
+    private var collectionWakeSignal: CompletableDeferred<Unit>? = null
+    private var collectionPendingSignal: Boolean = false
     private var collectionEventVersion: Long = 0L
     private var collectionCorrelationId: String? = null
     private var collectionFirstEventMillis: Long = 0L
     private var collectionLatestEventMillis: Long = 0L
     private val collectionPendingIds = linkedSetOf<Long>()
 
-    private val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-        override fun onChange(selfChange: Boolean, uri: Uri?) {
-            onMediaStoreChanged(uri)
-        }
-    }
+    private val observerManager = MediaStoreObserverManager(
+        context = context,
+        diagnostics = diagnostics,
+        onSignal = { volumeName, uri -> onMediaStoreChanged(uri, volumeName) }
+    )
+
+    fun isRegistered(): Boolean = observerManager.isRegistered()
 
     fun start() {
-        if (registered) return
-        runCatching {
-            context.contentResolver.registerContentObserver(
-                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                true,
-                observer
-            )
-            registered = true
-            diagnostics.record(
-                type = DetectionEventType.OBSERVER_REGISTERED,
-                detail = "MediaStore ContentObserver registered (descendants=true)"
-            )
-        }.onFailure { err ->
-            diagnostics.record(
-                type = DetectionEventType.QUERY_FAILURE,
-                detail = "Failed to register MediaStore observer (${err.javaClass.simpleName})",
-                isError = true
-            )
-        }
+        observerManager.start()
     }
 
     fun stop() {
-        if (!registered) return
         synchronized(stateLock) {
             for (tracker in activeItemTrackers.values) {
                 tracker.wakeSignal?.cancel()
@@ -912,14 +894,13 @@ class ScreenshotContentObserver(
             activeItemTrackers.clear()
             recentlyResolvedAtMillis.clear()
 
+            collectionWakeSignal?.cancel()
+            collectionWakeSignal = null
             collectionWorkerJob?.cancel()
             collectionWorkerJob = null
             resetCollectionCycleLocked()
         }
-        runCatching {
-            context.contentResolver.unregisterContentObserver(observer)
-        }
-        registered = false
+        observerManager.stop()
     }
 
     /**
@@ -929,19 +910,23 @@ class ScreenshotContentObserver(
      * - Duplicate events for an active item coalesce without duplicate scans and wake pending retries.
      * - Collection-level URIs coalesce briefly and run on the separate incremental fallback worker.
      */
-    fun onMediaStoreChanged(uri: Uri? = null) {
+    fun onMediaStoreChanged(uri: Uri? = null, volumeName: String? = null) {
         val parsedId = uri?.let { runCatching { ContentUris.parseId(it) }.getOrNull() }
             ?.takeIf { it > 0L }
         val now = clockMillis()
 
         if (parsedId != null) {
-            handleItemSpecificNotification(parsedId, now)
+            handleItemSpecificNotification(parsedId, now, volumeName)
         } else {
-            handleCollectionNotification(now)
+            handleCollectionNotification(now, volumeName)
         }
     }
 
-    private fun handleItemSpecificNotification(mediaStoreId: Long, now: Long) {
+    internal fun onItemChangedForTest(mediaStoreId: Long, volumeName: String? = null) {
+        handleItemSpecificNotification(mediaStoreId, clockMillis(), volumeName)
+    }
+
+    private fun handleItemSpecificNotification(mediaStoreId: Long, now: Long, volumeName: String? = null) {
         val correlationId: String
         val coalesced: Boolean
         val skippedRecentlyResolved: Boolean
@@ -953,6 +938,7 @@ class ScreenshotContentObserver(
             if (existing != null) {
                 existing.version++
                 existing.latestEventTimeMillis = now
+                existing.pendingSignal = true
                 existing.wakeSignal?.complete(Unit)
                 correlationId = existing.correlationId
                 coalesced = true
@@ -987,10 +973,15 @@ class ScreenshotContentObserver(
 
         diagnostics.record(
             type = DetectionEventType.OBSERVER_EVENT_RECEIVED,
-            detail = "MediaStore item event (id=$mediaStoreId, fastPath=true, coalesced=$coalesced, skippedRecent=$skippedRecentlyResolved, activeItems=$activeCount)",
+            detail = "MediaStore item event (id=$mediaStoreId, volume=${volumeName ?: "external"}, fastPath=true, coalesced=$coalesced, skippedRecent=$skippedRecentlyResolved, activeItems=$activeCount, wallMs=$now)",
             correlationId = correlationId
         )
         if (!coalesced) {
+            diagnostics.record(
+                type = DetectionEventType.ITEM_URI_PARSED,
+                detail = "Parsed item URI id=$mediaStoreId",
+                correlationId = correlationId
+            )
             diagnostics.record(
                 type = DetectionEventType.CAPTURE_EVENT_CORRELATED,
                 detail = "Correlated item capture (id=$mediaStoreId, path=item_fast_path)",
@@ -999,7 +990,7 @@ class ScreenshotContentObserver(
         }
     }
 
-    private fun handleCollectionNotification(now: Long) {
+    private fun handleCollectionNotification(now: Long, volumeName: String? = null) {
         val correlationId: String
         synchronized(stateLock) {
             collectionEventVersion++
@@ -1010,6 +1001,8 @@ class ScreenshotContentObserver(
             }
             collectionLatestEventMillis = now
             correlationId = collectionCorrelationId!!
+            collectionPendingSignal = true
+            collectionWakeSignal?.complete(Unit)
 
             if (collectionWorkerJob?.isActive != true) {
                 collectionWorkerJob = scope.launch {
@@ -1020,7 +1013,7 @@ class ScreenshotContentObserver(
 
         diagnostics.record(
             type = DetectionEventType.OBSERVER_EVENT_RECEIVED,
-            detail = "MediaStore collection event (itemSpecific=false, path=collection_fallback)",
+            detail = "MediaStore collection event (volume=${volumeName ?: "external"}, itemSpecific=false, path=collection_fallback, wallMs=$now)",
             correlationId = correlationId
         )
         diagnostics.record(
@@ -1059,6 +1052,7 @@ class ScreenshotContentObserver(
                 synchronized(stateLock) {
                     versionBefore = tracker.version
                     latestTime = tracker.latestEventTimeMillis
+                    tracker.pendingSignal = false
                 }
 
                 attemptNumber++
@@ -1110,30 +1104,61 @@ class ScreenshotContentObserver(
                 val activeSchedule = if (isPendingOrFailed) pendingBackoffMillis else unresolvedUriRetryMillis
 
                 if (retryIndex >= activeSchedule.size || elapsedRetryMillis >= maxRetryDurationMillis) {
+                    val hasPendingWake = synchronized(stateLock) { tracker.pendingSignal }
+                    if (hasPendingWake && immediateWakeRetriesUsed < MAX_IMMEDIATE_WAKE_RETRIES_PER_ITEM) {
+                        immediateWakeRetriesUsed++
+                        diagnostics.record(
+                            type = DetectionEventType.CAPTURE_RETRY_WOKEN,
+                            detail = "Woke pending item id=$id before termination on new signal",
+                            correlationId = tracker.correlationId
+                        )
+                        continue
+                    }
+                    diagnostics.record(
+                        type = DetectionEventType.RETRY_LIMIT_REACHED,
+                        detail = "Item retry limit reached (id=$id, attempts=$attemptNumber, elapsedMs=$elapsedRetryMillis)",
+                        isError = true,
+                        correlationId = tracker.correlationId
+                    )
                     return
                 }
                 val waitMs = activeSchedule[retryIndex]
                 if (elapsedRetryMillis + waitMs > maxRetryDurationMillis) {
+                    diagnostics.record(
+                        type = DetectionEventType.RETRY_LIMIT_REACHED,
+                        detail = "Item retry max duration reached (id=$id, attempts=$attemptNumber, elapsedMs=$elapsedRetryMillis)",
+                        isError = true,
+                        correlationId = tracker.correlationId
+                    )
                     return
                 }
 
                 // If another notification for the same ID arrived mid-query (e.g. IS_PENDING flipped to 0),
                 // re-query immediately up to MAX_IMMEDIATE_WAKE_RETRIES_PER_ITEM times before sleeping.
-                val versionChangedDuringQuery = synchronized(stateLock) { tracker.version != versionBefore }
-                if (versionChangedDuringQuery && immediateWakeRetriesUsed < MAX_IMMEDIATE_WAKE_RETRIES_PER_ITEM) {
+                val signalArrivedMidQuery = synchronized(stateLock) {
+                    tracker.pendingSignal || tracker.version != versionBefore
+                }
+                if (signalArrivedMidQuery && immediateWakeRetriesUsed < MAX_IMMEDIATE_WAKE_RETRIES_PER_ITEM) {
                     immediateWakeRetriesUsed++
+                    diagnostics.record(
+                        type = DetectionEventType.CAPTURE_RETRY_WOKEN,
+                        detail = "Immediate retry woken mid-query (id=$id, wakeCount=$immediateWakeRetriesUsed)",
+                        correlationId = tracker.correlationId
+                    )
                     continue
                 }
 
                 diagnostics.record(
                     type = DetectionEventType.CAPTURE_RETRY_SCHEDULED,
-                    detail = "Item retry #${retryIndex + 1} scheduled in ${waitMs}ms (id=$id, pending=${outcome.hasPendingRecords || id in outcome.pendingMediaIds}, queryFailed=${outcome.queryFailed})",
+                    detail = "Item retry #${retryIndex + 1} scheduled in ${waitMs}ms (id=$id, attempt=$attemptNumber, totalWaitMs=$elapsedRetryMillis, pending=${outcome.hasPendingRecords || id in outcome.pendingMediaIds}, queryFailed=${outcome.queryFailed}, wallMs=${clockMillis()})",
                     correlationId = tracker.correlationId
                 )
 
                 val signal = CompletableDeferred<Unit>()
                 val alreadyBumped = synchronized(stateLock) {
-                    if (tracker.version != versionBefore && immediateWakeRetriesUsed < MAX_IMMEDIATE_WAKE_RETRIES_PER_ITEM) {
+                    if ((tracker.pendingSignal || tracker.version != versionBefore) &&
+                        immediateWakeRetriesUsed < MAX_IMMEDIATE_WAKE_RETRIES_PER_ITEM
+                    ) {
                         true
                     } else {
                         tracker.wakeSignal = signal
@@ -1142,6 +1167,11 @@ class ScreenshotContentObserver(
                 }
                 if (alreadyBumped) {
                     immediateWakeRetriesUsed++
+                    diagnostics.record(
+                        type = DetectionEventType.CAPTURE_RETRY_WOKEN,
+                        detail = "Immediate retry woken pre-await (id=$id, wakeCount=$immediateWakeRetriesUsed)",
+                        correlationId = tracker.correlationId
+                    )
                     continue
                 }
 
@@ -1157,6 +1187,11 @@ class ScreenshotContentObserver(
 
                 if (wokeEarly && immediateWakeRetriesUsed < MAX_IMMEDIATE_WAKE_RETRIES_PER_ITEM) {
                     immediateWakeRetriesUsed++
+                    diagnostics.record(
+                        type = DetectionEventType.CAPTURE_RETRY_WOKEN,
+                        detail = "Item retry woken early by MediaStore signal (id=$id, wakeCount=$immediateWakeRetriesUsed)",
+                        correlationId = tracker.correlationId
+                    )
                     // Do not burn the backoff index when woken immediately by an update event
                 } else {
                     elapsedRetryMillis += waitMs
@@ -1251,11 +1286,41 @@ class ScreenshotContentObserver(
                         correlationId = primaryContext.correlationId
                     )
 
-                    delay(waitMs)
-                    cycleElapsedRetryMillis += waitMs
-                    retryIndex++
+                    val wake = CompletableDeferred<Unit>()
+                    val alreadySignaled = synchronized(stateLock) {
+                        if (collectionPendingSignal) {
+                            collectionPendingSignal = false
+                            true
+                        } else {
+                            collectionWakeSignal = wake
+                            false
+                        }
+                    }
+                    val wokeEarly = if (alreadySignaled) {
+                        true
+                    } else {
+                        withTimeoutOrNull(waitMs) {
+                            wake.await()
+                        } != null
+                    }
+                    synchronized(stateLock) {
+                        if (collectionWakeSignal === wake) {
+                            collectionWakeSignal = null
+                        }
+                        collectionPendingSignal = false
+                    }
+                    if (wokeEarly) {
+                        diagnostics.record(
+                            type = DetectionEventType.CAPTURE_RETRY_WOKEN,
+                            detail = "Collection retry woken early by MediaStore signal",
+                            correlationId = primaryContext.correlationId
+                        )
+                    } else {
+                        cycleElapsedRetryMillis += waitMs
+                        retryIndex++
+                    }
 
-                    if (hasNewerCollectionEvent(targetVersion)) break
+                    if (hasNewerCollectionEvent(targetVersion) && !wokeEarly) break
 
                     if (!mediaAccessCheck()) {
                         synchronized(stateLock) { resetCollectionCycleLocked() }

@@ -41,7 +41,8 @@ class ScreenshotDetectionCoordinator(
     private val notificationManager: ShotBinNotificationManager,
     private val diagnostics: DetectionDiagnostics,
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
-    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val mediaStoreReconciler: MediaStoreReconciler? = null
 ) {
     private data class DeferredLiveCapture(
         val screenshot: DetectedScreenshot,
@@ -129,6 +130,11 @@ class ScreenshotDetectionCoordinator(
                         clearLivePendingId(candidate.mediaStoreId)
 
                         diagnostics.record(
+                            type = DetectionEventType.CLASSIFICATION_COMPLETED,
+                            detail = "Classified live item id=${candidate.mediaStoreId} as screenshot",
+                            correlationId = correlationId
+                        )
+                        diagnostics.record(
                             type = DetectionEventType.CANDIDATE_VALIDATED,
                             detail = "Validated live item id=${candidate.mediaStoreId} (path=item_fast_path, concurrentFullReconcile=$concurrentFull, lockWaitMs=0, retry=${captureContext.isRetry})",
                             correlationId = correlationId
@@ -160,6 +166,16 @@ class ScreenshotDetectionCoordinator(
                             nowMillis = now,
                             captureContext = captureContext
                         )
+                        diagnostics.record(
+                            type = DetectionEventType.ELIGIBILITY_EVALUATED,
+                            detail = "Evaluated id=${candidate.mediaStoreId} (eligible=${eligibility.eligibleForPopup}, reason=${eligibility.reason})",
+                            correlationId = correlationId
+                        )
+                        diagnostics.record(
+                            type = DetectionEventType.DATABASE_INSERT_STARTED,
+                            detail = "Persisting live screenshot id=${candidate.mediaStoreId}",
+                            correlationId = correlationId
+                        )
 
                         when (
                             val res = lifecycleEngine.onNewScreenshotDetected(
@@ -182,6 +198,11 @@ class ScreenshotDetectionCoordinator(
                                 }
                             }
                             DetectionResult.AlreadyTracked -> {
+                                diagnostics.record(
+                                    type = DetectionEventType.ALREADY_TRACKED,
+                                    detail = "Already-tracked live screenshot id=${candidate.mediaStoreId}",
+                                    correlationId = correlationId
+                                )
                                 diagnostics.record(
                                     type = DetectionEventType.DUPLICATE_IGNORED,
                                     detail = "Ignored already-tracked live screenshot id=${candidate.mediaStoreId}",
@@ -500,6 +521,73 @@ class ScreenshotDetectionCoordinator(
             }
         }
 
+        var newlyInsertedCount = 0
+        val fastCommittedIds = mutableSetOf<Long>()
+        if (watermark.baselineCompleted && directResolvedById.isNotEmpty()) {
+            val fastCandidates = directResolvedById.values.sortedWith(
+                compareBy<DetectedScreenshot> { it.dateAddedMillis }
+                    .thenBy { it.mediaStoreId }
+            )
+            val fastEligible = mutableListOf<ScreenshotEntity>()
+            val fastCorrelationIds = mutableMapOf<Long, String>()
+
+            for (candidate in fastCandidates) {
+                fastCommittedIds.add(candidate.mediaStoreId)
+                val eligibility = CaptureEligibilityEvaluator.evaluate(
+                    candidate = candidate,
+                    trigger = trigger,
+                    watermark = watermark,
+                    nowMillis = now,
+                    captureContext = captureContext
+                )
+                val itemCorrelationId = correlationId?.let { "${it}#${candidate.mediaStoreId}" }
+                when (
+                    val res = lifecycleEngine.onNewScreenshotDetected(
+                        candidate = candidate,
+                        queueForDecisionPopup = eligibility.eligibleForPopup
+                    )
+                ) {
+                    is DetectionResult.NewlyTracked -> {
+                        newlyInsertedCount++
+                        diagnostics.record(
+                            type = DetectionEventType.NEW_RECORD_INSERTED,
+                            detail = "Fast-committed targeted screenshot id=${candidate.mediaStoreId} (eligible=${eligibility.eligibleForPopup}, reason=${eligibility.reason}, trigger=$trigger)",
+                            correlationId = itemCorrelationId ?: correlationId
+                        )
+                        if (eligibility.eligibleForPopup) {
+                            fastEligible.add(res.entity)
+                            if (itemCorrelationId != null) {
+                                fastCorrelationIds[res.entity.mediaStoreId] = itemCorrelationId
+                            }
+                        } else {
+                            recordIneligibleDiagnostics(
+                                candidate.mediaStoreId,
+                                eligibility.reason,
+                                trigger,
+                                itemCorrelationId ?: correlationId
+                            )
+                        }
+                    }
+                    DetectionResult.AlreadyTracked -> {
+                        if (eligibility.eligibleForPopup) {
+                            diagnostics.record(
+                                type = DetectionEventType.DUPLICATE_IGNORED,
+                                detail = "Targeted screenshot already tracked id=${candidate.mediaStoreId}",
+                                correlationId = itemCorrelationId ?: correlationId
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (fastEligible.isNotEmpty()) {
+                decisionQueueCoordinator.enqueueFreshScreenshots(
+                    entities = fastEligible,
+                    correlationIds = fastCorrelationIds
+                )
+            }
+        }
+
         // 2. Run full MediaStore screenshot scan and SAF folder source scan (off the live fast path)
         val scan = mediaScanner.scanScreenshots(
             customFolders = prefs.customFolders,
@@ -544,9 +632,12 @@ class ScreenshotDetectionCoordinator(
         val newlyTrackedEligible = mutableListOf<ScreenshotEntity>()
         val eligibleCorrelationIds = mutableMapOf<Long, String>()
         val resolvedIds = mutableSetOf<Long>()
-        var newlyInsertedCount = 0
+        resolvedIds.addAll(fastCommittedIds)
 
         for (candidate in orderedCandidates) {
+            if (candidate.mediaStoreId in fastCommittedIds) {
+                continue
+            }
             if (candidate.mediaStoreId in deferredIdsSnapshot) {
                 // Leave reserved for post-baseline live evaluation with its original captureContext
                 continue
@@ -568,18 +659,24 @@ class ScreenshotDetectionCoordinator(
             ) {
                 is DetectionResult.NewlyTracked -> {
                     newlyInsertedCount++
+                    val itemCorrelationId = correlationId?.let { "${it}#${candidate.mediaStoreId}" }
                     diagnostics.record(
                         type = DetectionEventType.NEW_RECORD_INSERTED,
                         detail = "Tracked screenshot id=${candidate.mediaStoreId} (eligible=${eligibility.eligibleForPopup}, reason=${eligibility.reason}, trigger=$trigger)",
-                        correlationId = correlationId
+                        correlationId = itemCorrelationId ?: correlationId
                     )
                     if (eligibility.eligibleForPopup) {
                         newlyTrackedEligible.add(res.entity)
-                        if (correlationId != null) {
-                            eligibleCorrelationIds[res.entity.mediaStoreId] = correlationId
+                        if (itemCorrelationId != null) {
+                            eligibleCorrelationIds[res.entity.mediaStoreId] = itemCorrelationId
                         }
                     } else {
-                        recordIneligibleDiagnostics(candidate.mediaStoreId, eligibility.reason, trigger, correlationId)
+                        recordIneligibleDiagnostics(
+                            candidate.mediaStoreId,
+                            eligibility.reason,
+                            trigger,
+                            itemCorrelationId ?: correlationId
+                        )
                     }
                 }
                 DetectionResult.AlreadyTracked -> {
@@ -614,6 +711,10 @@ class ScreenshotDetectionCoordinator(
                     highestObservedMediaId = safeWatermarkId
                 )
             }
+            mediaStoreReconciler?.syncVolumeCheckpoints(
+                nowMillis = now,
+                hasPendingRecords = hasPendingRecords
+            )
             if (!watermark.baselineCompleted) {
                 baselineJustEstablished = true
                 diagnostics.record(

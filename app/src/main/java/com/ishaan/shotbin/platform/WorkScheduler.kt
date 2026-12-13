@@ -17,18 +17,25 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.ishaan.shotbin.ShotBinApplication
 import com.ishaan.shotbin.domain.ExpiryScheduler
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 
-class WorkManagerExpiryScheduler(private val context: Context) : ExpiryScheduler {
+class WorkManagerExpiryScheduler(
+    private val context: Context,
+    private val diagnostics: DetectionDiagnostics? = null
+) : ExpiryScheduler {
 
     companion object {
         const val KEY_MEDIA_STORE_ID = "media_store_id"
+        const val KEY_TRIGGER_SLOT = "trigger_slot"
         private const val PERIODIC_RECONCILE_NAME = "shotbin_periodic_reconcile"
-        const val UNIQUE_MEDIA_TRIGGER_WORK_NAME = "shotbin_mediastore_content_trigger"
+        const val TAG_MEDIA_TRIGGER = "shotbin_mediastore_trigger"
+        const val UNIQUE_MEDIA_TRIGGER_WORK_NAME = "shotbin_mediastore_content_trigger_0"
 
+        fun mediaTriggerWorkName(slot: Int): String = "shotbin_mediastore_content_trigger_${slot.mod(2)}"
         fun expiryWorkName(mediaStoreId: Long) = "shotbin_expiry_$mediaStoreId"
         fun retryWorkName(mediaStoreId: Long) = "shotbin_retry_$mediaStoreId"
     }
@@ -70,31 +77,73 @@ class WorkManagerExpiryScheduler(private val context: Context) : ExpiryScheduler
                 ExistingPeriodicWorkPolicy.KEEP,
                 request
             )
+        }.onFailure { err ->
+            diagnostics?.record(
+                type = DetectionEventType.QUERY_FAILURE,
+                detail = "Failed to schedule periodic reconciliation (${err.javaClass.simpleName})",
+                isError = true
+            )
         }
     }
 
     /**
-     * Registers a battery-efficient WorkManager content-URI trigger on [MediaStore.Images.Media.EXTERNAL_CONTENT_URI]
-     * (with descendants) so Android's JobScheduler wakes ShotBin when new screenshots arrive while
-     * the app process is dead. No foreground service or polling is required.
+     * Registers a battery-efficient WorkManager content-URI trigger across external MediaStore
+     * volumes (plus [MediaStore.Images.Media.EXTERNAL_CONTENT_URI] fallback) using alternating
+     * slots (0/1) so a running worker never cancels itself when re-arming.
      */
-    fun scheduleMediaStoreTrigger(replace: Boolean = false) {
-        val constraints = Constraints.Builder()
-            .addContentUriTrigger(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true)
-            .setTriggerContentUpdateDelay(500L, TimeUnit.MILLISECONDS)
-            .setTriggerContentMaxDelay(5L, TimeUnit.SECONDS)
-            .build()
+    fun scheduleMediaStoreTrigger(slot: Int? = null, replace: Boolean = false) {
+        val wm = runCatching { WorkManager.getInstance(context) }
+            .onFailure { err ->
+                diagnostics?.record(
+                    type = DetectionEventType.QUERY_FAILURE,
+                    detail = "WorkManager unavailable for MediaStore trigger (${err.javaClass.simpleName})",
+                    isError = true
+                )
+            }
+            .getOrNull() ?: return
+
+        if (slot == null && !replace) {
+            val alreadyArmed = runCatching {
+                wm.getWorkInfosByTag(TAG_MEDIA_TRIGGER).get()
+                    .any { !it.state.isFinished }
+            }.getOrDefault(false)
+            if (alreadyArmed) return
+        }
+
+        val targetSlot = (slot ?: 0).mod(2)
+        val triggerUris = linkedSetOf<android.net.Uri>()
+        runCatching {
+            MediaStore.getExternalVolumeNames(context).forEach { volume ->
+                triggerUris.add(MediaStore.Images.Media.getContentUri(volume))
+            }
+        }
+        triggerUris.add(MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
+
+        val constraintsBuilder = Constraints.Builder()
+            .setTriggerContentUpdateDelay(250L, TimeUnit.MILLISECONDS)
+            .setTriggerContentMaxDelay(3L, TimeUnit.SECONDS)
+        for (uri in triggerUris) {
+            constraintsBuilder.addContentUriTrigger(uri, true)
+        }
 
         val request = OneTimeWorkRequestBuilder<MediaStoreTriggerWorker>()
-            .setConstraints(constraints)
+            .setConstraints(constraintsBuilder.build())
+            .setInputData(Data.Builder().putInt(KEY_TRIGGER_SLOT, targetSlot).build())
+            .addTag(TAG_MEDIA_TRIGGER)
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 10L, TimeUnit.SECONDS)
             .build()
 
         runCatching {
-            WorkManager.getInstance(context).enqueueUniqueWork(
-                UNIQUE_MEDIA_TRIGGER_WORK_NAME,
+            wm.enqueueUniqueWork(
+                mediaTriggerWorkName(targetSlot),
                 if (replace) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
                 request
+            )
+        }.onFailure { err ->
+            diagnostics?.record(
+                type = DetectionEventType.QUERY_FAILURE,
+                detail = "Failed to enqueue MediaStore content trigger (${err.javaClass.simpleName})",
+                isError = true
             )
         }
     }
@@ -142,6 +191,8 @@ class MediaStoreTriggerWorker(
     override suspend fun doWork(): Result {
         val app = applicationContext as? ShotBinApplication ?: return Result.success()
         val container = app.container
+        val currentSlot = inputData.getInt(WorkManagerExpiryScheduler.KEY_TRIGGER_SLOT, 0)
+        val nextSlot = (currentSlot + 1).mod(2)
         val correlationId = "wm-trig-${id.toString().take(8)}"
         val now = System.currentTimeMillis()
         val triggeredIds = triggeredContentUris
@@ -150,31 +201,53 @@ class MediaStoreTriggerWorker(
 
         container.detectionDiagnostics.record(
             type = DetectionEventType.OBSERVER_EVENT_RECEIVED,
-            detail = "WorkManager MediaStore trigger fired (uris=${triggeredContentUris.size}, ids=${triggeredIds.size}, attempt=${runAttemptCount + 1})",
+            detail = "WorkManager MediaStore trigger fired (slot=$currentSlot, uris=${triggeredContentUris.size}, ids=${triggeredIds.size}, attempt=${runAttemptCount + 1})",
             correlationId = correlationId
         )
 
-        val captureContext = CaptureEventContext(
-            correlationId = correlationId,
-            firstEventTimeMillis = now,
-            latestEventTimeMillis = now,
-            targetMediaStoreIds = triggeredIds,
-            hasCollectionEvent = triggeredIds.isEmpty(),
-            attemptNumber = runAttemptCount + 1,
-            isRetry = runAttemptCount > 0
-        )
+        var willRetry = false
+        return try {
+            val captureContext = CaptureEventContext(
+                correlationId = correlationId,
+                firstEventTimeMillis = now,
+                latestEventTimeMillis = now,
+                targetMediaStoreIds = triggeredIds,
+                hasCollectionEvent = triggeredIds.isEmpty(),
+                attemptNumber = runAttemptCount + 1,
+                isRetry = runAttemptCount > 0
+            )
 
-        val outcome = container.reconcileAll(
-            trigger = com.ishaan.shotbin.ReconciliationTrigger.WORK_MANAGER,
-            captureContext = captureContext
-        )
+            val outcome = container.reconcileAll(
+                trigger = com.ishaan.shotbin.ReconciliationTrigger.WORK_MANAGER,
+                captureContext = captureContext
+            )
 
-        if (outcome.hasPendingRecords && runAttemptCount < 2) {
-            return Result.retry()
+            if (outcome.hasPendingRecords && runAttemptCount < 2) {
+                willRetry = true
+                container.detectionDiagnostics.record(
+                    type = DetectionEventType.CAPTURE_RETRY_SCHEDULED,
+                    detail = "WorkManager trigger scheduling retry (slot=$currentSlot, attempt=${runAttemptCount + 1}, pending=${outcome.pendingMediaIds.size}, backoff=EXPONENTIAL_10S, wallMs=${System.currentTimeMillis()})",
+                    correlationId = correlationId
+                )
+                Result.retry()
+            } else {
+                Result.success()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            container.detectionDiagnostics.record(
+                type = DetectionEventType.QUERY_FAILURE,
+                detail = "MediaStoreTriggerWorker failed (${t.javaClass.simpleName})",
+                isError = true,
+                correlationId = correlationId
+            )
+            Result.failure()
+        } finally {
+            if (!willRetry) {
+                container.workScheduler.scheduleMediaStoreTrigger(slot = nextSlot, replace = true)
+            }
         }
-
-        container.workScheduler.scheduleMediaStoreTrigger(replace = true)
-        return Result.success()
     }
 }
 

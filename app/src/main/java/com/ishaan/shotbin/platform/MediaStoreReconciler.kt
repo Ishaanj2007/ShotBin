@@ -48,6 +48,32 @@ class MediaStoreReconciler(
     private val diagnostics: DetectionDiagnostics,
     private val clockMillis: () -> Long = { System.currentTimeMillis() }
 ) {
+    /**
+     * Records up-to-date MediaStore version and generation checkpoints for all external volumes
+     * after a non-failed scan with no pending writes.
+     */
+    suspend fun syncVolumeCheckpoints(
+        nowMillis: Long = clockMillis(),
+        hasPendingRecords: Boolean = false
+    ) {
+        if (hasPendingRecords) return
+        val volumes = runCatching { MediaStore.getExternalVolumeNames(context) }
+            .getOrElse { setOf(MediaStore.VOLUME_EXTERNAL_PRIMARY) }
+            .ifEmpty { setOf(MediaStore.VOLUME_EXTERNAL_PRIMARY) }
+        for (volumeName in volumes) {
+            val version = runCatching { MediaStore.getVersion(context, volumeName) }.getOrNull() ?: continue
+            val generation = runCatching { MediaStore.getGeneration(context, volumeName) }.getOrDefault(0L)
+            checkpointDao.upsert(
+                VolumeCheckpointEntity(
+                    volumeName = volumeName,
+                    mediaStoreVersion = version,
+                    lastGeneration = generation,
+                    updatedAtMillis = nowMillis
+                )
+            )
+        }
+    }
+
     suspend fun reconcileVolumes(
         customFolders: Set<String>,
         correlationId: String? = null
@@ -104,7 +130,7 @@ class MediaStoreReconciler(
 
         val selection: String?
         val selectionArgs: Array<String>?
-        if (!isFullSync && checkpoint != null) {
+        if (checkpoint != null && !isFullSync) {
             selection = "${MediaStore.MediaColumns.GENERATION_ADDED} > ? OR ${MediaStore.MediaColumns.GENERATION_MODIFIED} > ?"
             val genStr = checkpoint.lastGeneration.toString()
             selectionArgs = arrayOf(genStr, genStr)

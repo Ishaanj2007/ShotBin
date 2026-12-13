@@ -65,7 +65,7 @@ class ShotBinContainer(private val app: Application) {
     val database: ShotBinDatabase = ShotBinDatabase.getInstance(app)
     val preferencesRepository: PreferencesRepository = PreferencesRepository(app)
     val notificationManager: ShotBinNotificationManager = ShotBinNotificationManager(app)
-    val workScheduler: WorkManagerExpiryScheduler = WorkManagerExpiryScheduler(app)
+    val workScheduler: WorkManagerExpiryScheduler = WorkManagerExpiryScheduler(app, detectionDiagnostics)
     val mediaScanner: MediaStoreScanner = MediaStoreScanner(app, detectionDiagnostics)
     val safFolderScanner: SafFolderScanner = SafFolderScanner(app)
     @Volatile
@@ -128,7 +128,8 @@ class ShotBinContainer(private val app: Application) {
         lifecycleEngine = lifecycleEngine,
         decisionQueueCoordinator = decisionQueueCoordinator,
         notificationManager = notificationManager,
-        diagnostics = detectionDiagnostics
+        diagnostics = detectionDiagnostics,
+        mediaStoreReconciler = mediaStoreReconciler
     )
 
     private val observer = ScreenshotContentObserver(
@@ -154,7 +155,10 @@ class ShotBinContainer(private val app: Application) {
         appScope.launch {
             try {
                 decisionQueueCoordinator.recoverQueueOnStartup()
-                reconcileAll(ReconciliationTrigger.STARTUP)
+                val baselineCompleted = preferencesRepository.preferencesFlow.first().detectionWatermark.baselineCompleted
+                if (!baselineCompleted) {
+                    reconcileAll(ReconciliationTrigger.STARTUP)
+                }
                 decisionQueueCoordinator.presentNextIfIdle()
             } catch (e: CancellationException) {
                 throw e

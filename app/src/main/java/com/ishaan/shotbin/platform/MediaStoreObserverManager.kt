@@ -14,7 +14,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * duplicate observers.
  */
 class MediaStoreObserverManager(
-    private val context: Context,
+    private val context: Context?,
     private val diagnostics: DetectionDiagnostics,
     private val onSignal: (volumeName: String?, uri: Uri?) -> Unit
 ) {
@@ -25,6 +25,7 @@ class MediaStoreObserverManager(
     fun isRegistered(): Boolean = registered.get()
 
     fun start() {
+        val ctx = context ?: return
         if (!registered.compareAndSet(false, true)) return
 
         val thread = HandlerThread("ShotBinMediaObserver").apply { start() }
@@ -33,30 +34,30 @@ class MediaStoreObserverManager(
 
         val urisToObserve = linkedSetOf<Pair<String?, Uri>>()
         runCatching {
-            MediaStore.getExternalVolumeNames(context).forEach { volume ->
+            MediaStore.getExternalVolumeNames(ctx).forEach { volume ->
                 urisToObserve.add(volume to MediaStore.Images.Media.getContentUri(volume))
             }
         }
-        if (urisToObserve.isEmpty()) {
+        // Always include EXTERNAL_CONTENT_URI as a fallback/union so devices that notify on
+        // content://media/external/images/media instead of external_primary are also covered.
+        if (urisToObserve.none { it.second == MediaStore.Images.Media.EXTERNAL_CONTENT_URI }) {
             urisToObserve.add(null to MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
         }
 
         var anyRegistered = false
+        val registeredVolumes = mutableListOf<String>()
         for ((volumeName, uri) in urisToObserve) {
             val observer = object : ContentObserver(handler) {
                 override fun onChange(selfChange: Boolean, changedUri: Uri?) {
-                    diagnostics.record(
-                        type = DetectionEventType.OBSERVER_EVENT_RECEIVED,
-                        detail = "MediaStore onChange (volume=${volumeName ?: "external"}, hasUri=${changedUri != null})"
-                    )
                     onSignal(volumeName, changedUri)
                 }
             }
             val result = runCatching {
-                context.contentResolver.registerContentObserver(uri, true, observer)
+                ctx.contentResolver.registerContentObserver(uri, true, observer)
             }
             if (result.isSuccess) {
                 observers.add(observer)
+                registeredVolumes.add(volumeName ?: "external")
                 anyRegistered = true
             } else {
                 diagnostics.record(
@@ -68,9 +69,11 @@ class MediaStoreObserverManager(
         }
 
         if (anyRegistered) {
+            val pid = runCatching { android.os.Process.myPid() }.getOrDefault(-1)
+            val startElapsedMs = runCatching { android.os.Process.getStartElapsedRealtime() }.getOrDefault(-1L)
             diagnostics.record(
                 type = DetectionEventType.OBSERVER_REGISTERED,
-                detail = "MediaStoreObserverManager registered ${observers.size} volume observer(s)"
+                detail = "MediaStoreObserverManager registered ${observers.size} observer(s) [volumes=${registeredVolumes.joinToString(",")}, descendants=true, thread=ShotBinMediaObserver, pid=$pid, processStartElapsedMs=$startElapsedMs]"
             )
         } else {
             stop()
@@ -80,7 +83,7 @@ class MediaStoreObserverManager(
     fun stop() {
         if (!registered.compareAndSet(true, false)) return
         for (observer in observers) {
-            runCatching { context.contentResolver.unregisterContentObserver(observer) }
+            runCatching { context?.contentResolver?.unregisterContentObserver(observer) }
         }
         observers.clear()
         handlerThread?.quitSafely()
