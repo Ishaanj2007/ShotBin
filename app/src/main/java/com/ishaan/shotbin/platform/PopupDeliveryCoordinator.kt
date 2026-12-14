@@ -11,6 +11,7 @@ data class ForegroundPopupState(
     val queuePosition: Int,
     val queueTotal: Int,
     val defaultTimerMillis: Long,
+    val selectedPresetName: String? = null,
     val correlationId: String?
 )
 
@@ -49,7 +50,8 @@ class PopupDeliveryCoordinator(
         entity: ScreenshotEntity,
         queueTotal: Int,
         defaultTimerMillis: Long,
-        correlationId: String?
+        correlationId: String?,
+        selectedPresetName: String? = null
     ): Boolean {
         if (!foregroundResumed.get()) return false
         val current = _foregroundPopupState.value
@@ -61,6 +63,7 @@ class PopupDeliveryCoordinator(
             queuePosition = 1,
             queueTotal = queueTotal,
             defaultTimerMillis = defaultTimerMillis,
+            selectedPresetName = selectedPresetName,
             correlationId = correlationId
         )
         diagnostics.record(

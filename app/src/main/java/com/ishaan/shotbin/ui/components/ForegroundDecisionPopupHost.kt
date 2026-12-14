@@ -141,21 +141,22 @@ fun ForegroundDecisionPopupHost(
                 )
 
                 if (showTimers) {
+                    val defaultShort = TimerPresets.formatDuration(state.defaultTimerMillis)
+                    val presetButtonText = state.selectedPresetName
+                        ?.takeIf { it.isNotBlank() && !it.equals(defaultShort, ignoreCase = true) }
+                        ?.let { "$it · $defaultShort" }
+                        ?: "Default · $defaultShort"
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf(
-                            TimerPresets.ONE_HOUR_MILLIS to "1h",
-                            TimerPresets.TWENTY_FOUR_HOURS_MILLIS to "24h",
-                            TimerPresets.SEVEN_DAYS_MILLIS to "7d"
-                        ).forEach { (durationMillis, shortLabel) ->
-                            FilledTonalButton(
-                                onClick = { onSelectTimer(state.entity.mediaStoreId, durationMillis) },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(shortLabel, maxLines = 1)
-                            }
+                        FilledTonalButton(
+                            onClick = { onSelectTimer(state.entity.mediaStoreId, state.defaultTimerMillis) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("foreground_popup_default_timer")
+                        ) {
+                            Text(presetButtonText, maxLines = 1)
                         }
                     }
                 }

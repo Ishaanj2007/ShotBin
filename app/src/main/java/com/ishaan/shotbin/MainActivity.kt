@@ -562,6 +562,7 @@ class MainActivity : ComponentActivity() {
                             title = if (count == 1) "Schedule cleanup timer" else "Schedule timer for $count screenshots",
                             subtitle = "Screenshots stay in Inbox until the timer expires, then appear in Trash ready for removal.",
                             initialDurationMillis = uiState.timerPickerInitialMillis,
+                            customPresets = uiState.preferences.customTimerPresets,
                             onDismiss = viewModel::closeTimerPicker,
                             onConfirmDuration = { durationMillis, isCustomSelection ->
                                 viewModel.applyTimer(

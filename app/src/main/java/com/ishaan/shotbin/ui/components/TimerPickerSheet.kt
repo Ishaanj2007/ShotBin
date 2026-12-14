@@ -86,11 +86,12 @@ fun TimerPickerBottomSheet(
     subtitle: String,
     initialDurationMillis: Long,
     onDismiss: () -> Unit,
-    onConfirmDuration: (durationMillis: Long, isCustomSelection: Boolean) -> Unit
+    onConfirmDuration: (durationMillis: Long, isCustomSelection: Boolean) -> Unit,
+    customPresets: List<TimerPresets.TimerPresetItem> = emptyList()
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val initialTotalMin = (initialDurationMillis / TimerPresets.MIN_DURATION_MILLIS).coerceAtLeast(1L)
-    val isStandardPreset = TimerPresets.standardPresets.any { it.durationMillis == initialDurationMillis }
+    val isStandardPreset = TimerPresets.allPresets(customPresets).any { it.durationMillis == initialDurationMillis }
 
     var selectedDurationMillis by remember { mutableStateOf<Long?>(initialDurationMillis) }
     var showCustomPicker by remember { mutableStateOf(!isStandardPreset) }
@@ -164,6 +165,31 @@ fun TimerPickerBottomSheet(
                             )
                         },
                         modifier = Modifier.testTag("timer_preset_${preset.label}")
+                    )
+                }
+                customPresets.forEach { preset ->
+                    val selected = !showCustomPicker && selectedDurationMillis == preset.durationMillis
+                    FilterChip(
+                        selected = selected,
+                        onClick = {
+                            showCustomPicker = false
+                            isCustomSelection = false
+                            selectedDurationMillis = preset.durationMillis
+                            val presetTotalMin = (preset.durationMillis / TimerPresets.MIN_DURATION_MILLIS).coerceAtLeast(1L)
+                            customDays = (presetTotalMin / (60 * 24)).toInt()
+                            customHours = ((presetTotalMin % (60 * 24)) / 60).toInt()
+                            customMinutes = (presetTotalMin % 60).toInt()
+                        },
+                        label = {
+                            Text(
+                                text = "${preset.name} (${preset.shortLabel})",
+                                style = TimerMonoStyle,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        modifier = Modifier.testTag("timer_preset_${preset.id}")
                     )
                 }
                 FilterChip(

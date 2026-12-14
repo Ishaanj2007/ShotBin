@@ -731,4 +731,53 @@ class DecisionQueueReliabilityRobolectricTest {
         coordinator.presentNextIfIdle()
         assertEquals(listOf(920L), presentedIds)
     }
+
+    @Test
+    fun `overlay dynamically picks up updated built-in or custom preset from preferences`() = runTest {
+        val observedOptions = mutableListOf<OverlayPopupDisplayOptions>()
+        var showing = false
+        val controller = object : OverlayPopupController(app, overlayPermissionCheck = { true }) {
+            override fun isShowing(): Boolean = showing
+            override suspend fun showForScreenshotAndAwaitAttach(
+                entity: ScreenshotEntity,
+                options: OverlayPopupDisplayOptions,
+                callbacks: Callbacks
+            ): OverlayAttachResult {
+                showing = true
+                observedOptions.add(options)
+                return OverlayAttachResult.Attached
+            }
+        }
+        val workingNotifications = ShotBinNotificationManager(
+            context = app,
+            permissionCheck = { true },
+            notificationsEnabledCheck = { true },
+            channelEnabledCheck = { true },
+            notifyPoster = { _, _ -> }
+        )
+        val coordinator = DecisionQueueCoordinator(
+            screenshotDao = db.screenshotDao(),
+            lifecycleEngine = lifecycleEngine,
+            preferencesRepository = preferencesRepository,
+            overlayController = controller,
+            notificationManager = workingNotifications,
+            diagnostics = diagnostics,
+            scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)),
+            clockMillis = { nowMillis }
+        )
+
+        val saved = preferencesRepository.saveCustomTimerPreset(
+            name = "Focus 5h",
+            durationMillis = 5L * com.ishaan.shotbin.data.preferences.TimerPresets.ONE_HOUR_MILLIS,
+            selectAsDefault = true
+        ) as com.ishaan.shotbin.data.preferences.CustomTimerSaveOutcome.Saved
+
+        val entity = (lifecycleEngine.onNewScreenshotDetected(candidate(930L, 0L), queueForDecisionPopup = true) as com.ishaan.shotbin.domain.DetectionResult.NewlyTracked).entity
+        coordinator.enqueueFreshScreenshots(listOf(entity), mapOf(930L to "c930"))
+        advanceUntilIdle()
+
+        assertEquals(1, observedOptions.size)
+        assertEquals(saved.preset.durationMillis, observedOptions.single().defaultTimerMillis)
+        assertEquals("Focus 5h", observedOptions.single().selectedPresetName)
+    }
 }

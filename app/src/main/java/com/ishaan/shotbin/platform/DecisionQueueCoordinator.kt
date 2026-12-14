@@ -6,6 +6,7 @@ import com.ishaan.shotbin.data.local.LifecycleState
 import com.ishaan.shotbin.data.local.ScreenshotDao
 import com.ishaan.shotbin.data.local.ScreenshotEntity
 import com.ishaan.shotbin.data.preferences.PreferencesRepository
+import com.ishaan.shotbin.data.preferences.TimerPresets
 import com.ishaan.shotbin.domain.ScreenshotLifecycleEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -379,12 +380,18 @@ class DecisionQueueCoordinator(
                     correlationId = corrId
                 )
                 val prefs = preferencesRepository.preferencesFlow.first()
+                val resolvedPresetName = TimerPresets.resolveSelectedPreset(
+                    selectedPresetId = prefs.selectedTimerPresetId,
+                    defaultTimerMillis = prefs.defaultTimerMillis,
+                    customPresets = prefs.customTimerPresets
+                )?.name
 
                 if (popupDeliveryCoordinator?.showInForeground(
                         entity = presentingEntity,
                         queueTotal = queueTotal,
                         defaultTimerMillis = prefs.defaultTimerMillis,
-                        correlationId = corrId
+                        correlationId = corrId,
+                        selectedPresetName = resolvedPresetName
                     ) == true
                 ) {
                     diagnostics.record(
@@ -406,6 +413,7 @@ class DecisionQueueCoordinator(
                     themePreset = prefs.themePreset,
                     themeMode = prefs.themeMode,
                     defaultTimerMillis = prefs.defaultTimerMillis,
+                    selectedPresetName = resolvedPresetName,
                     savedCenterXFraction = prefs.popupCenterXFraction,
                     savedCenterYFraction = prefs.popupCenterYFraction,
                     queuePosition = 1,
@@ -562,10 +570,16 @@ class DecisionQueueCoordinator(
      */
     suspend fun showPreviewPopup(previewEntity: ScreenshotEntity): Boolean {
         val prefs = preferencesRepository.preferencesFlow.first()
+        val resolvedPresetName = TimerPresets.resolveSelectedPreset(
+            selectedPresetId = prefs.selectedTimerPresetId,
+            defaultTimerMillis = prefs.defaultTimerMillis,
+            customPresets = prefs.customTimerPresets
+        )?.name
         val options = OverlayPopupDisplayOptions(
             themePreset = prefs.themePreset,
             themeMode = prefs.themeMode,
             defaultTimerMillis = prefs.defaultTimerMillis,
+            selectedPresetName = resolvedPresetName,
             savedCenterXFraction = prefs.popupCenterXFraction,
             savedCenterYFraction = prefs.popupCenterYFraction,
             queuePosition = 1,
