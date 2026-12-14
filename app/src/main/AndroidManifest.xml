@@ -19,6 +19,10 @@
     <!-- Re-arm durable expiry timers after device reboot -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Persistent foreground monitoring for real-time MediaStore screenshot detection -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
     <application
         android:name=".ShotBinApplication"
         android:allowBackup="false"
@@ -54,6 +58,15 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+
+        <service
+            android:name=".platform.ScreenshotMonitoringService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Continuously monitors MediaStore via ContentObserver for user-requested screenshot cleanup and delivers screenshot expiry decision prompts." />
+        </service>
 
         <provider
             android:name="androidx.core.content.FileProvider"

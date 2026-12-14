@@ -242,4 +242,22 @@ class DetectionArchitectureUnitTest {
         assertTrue(events.any { it.type == DetectionEventType.CAPTURE_RETRY_WOKEN })
         assertTrue(events.any { it.type == DetectionEventType.CAPTURE_BECAME_VISIBLE })
     }
+
+    @Test
+    fun `ScreenshotContentObserver stop is idempotent when never started`() {
+        val diagnostics = DetectionDiagnostics()
+        val testScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val observer = ScreenshotContentObserver(
+            context = null,
+            scope = testScope,
+            diagnostics = diagnostics
+        )
+        assertFalse(observer.isRegistered())
+        observer.start()
+        assertFalse(observer.isRegistered())
+        observer.stop()
+        observer.stop()
+        assertFalse(observer.isRegistered())
+        testScope.cancel()
+    }
 }

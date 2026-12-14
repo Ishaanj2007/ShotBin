@@ -38,6 +38,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.ishaan.shotbin.data.updates.AppLinks
+import com.ishaan.shotbin.platform.ScreenshotMonitoringService
 import com.ishaan.shotbin.platform.ShotBinNotificationManager
 import com.ishaan.shotbin.platform.updates.UpdateNotificationManager
 import com.ishaan.shotbin.ui.HomeTab
@@ -583,6 +584,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        ScreenshotMonitoringService.startIfNotRunning(this)
     }
 
     override fun onResume() {

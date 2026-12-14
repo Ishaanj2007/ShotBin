@@ -11,4 +11,6 @@
     <string name="notif_channel_expiry_desc">Reminder when scheduled screenshots held in ShotBin reach their 30-day safety window.</string>
     <string name="notif_channel_updates_name">ShotBin Updates</string>
     <string name="notif_channel_updates_desc">Notifications when a new stable ShotBin release is available on GitHub.</string>
+    <string name="notif_channel_monitoring_name">Screenshot Monitoring</string>
+    <string name="notif_channel_monitoring_desc">Ongoing status while ShotBin monitors new screenshots in the background.</string>
 </resources>

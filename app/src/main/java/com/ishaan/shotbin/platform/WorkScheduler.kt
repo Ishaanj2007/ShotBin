@@ -264,6 +264,7 @@ class BootCompletedReceiver : BroadcastReceiver() {
             try {
                 app.container.workScheduler.schedulePeriodicReconciliation()
                 app.container.workScheduler.scheduleMediaStoreTrigger()
+                ScreenshotMonitoringService.start(context, fromBoot = true)
                 app.container.reconcileAll(com.ishaan.shotbin.ReconciliationTrigger.WORK_MANAGER)
             } finally {
                 pendingResult.finish()

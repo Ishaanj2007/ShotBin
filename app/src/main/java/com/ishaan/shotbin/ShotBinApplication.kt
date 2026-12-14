@@ -145,13 +145,12 @@ class ShotBinContainer(private val app: Application) {
         }
     )
 
-    fun startMonitoring() {
+    fun initializeProcessMonitoring() {
         notificationManager.ensureChannels()
         updateNotificationManager.ensureChannel()
         workScheduler.schedulePeriodicReconciliation()
         workScheduler.scheduleMediaStoreTrigger()
         updateWorkScheduler.schedulePeriodicUpdateCheck()
-        observer.start()
         appScope.launch {
             try {
                 decisionQueueCoordinator.recoverQueueOnStartup()
@@ -167,6 +166,16 @@ class ShotBinContainer(private val app: Application) {
             }
         }
     }
+
+    fun startForegroundObserver() {
+        observer.start()
+    }
+
+    fun stopForegroundObserver() {
+        observer.stop()
+    }
+
+    fun isObserverRegistered(): Boolean = observer.isRegistered()
 
     /**
      * Full reconciliation pipeline (Path B) delegated to [ScreenshotDetectionCoordinator].
@@ -234,6 +243,6 @@ class ShotBinApplication : Application(), androidx.work.Configuration.Provider {
     override fun onCreate() {
         super.onCreate()
         container = ShotBinContainer(this)
-        container.startMonitoring()
+        container.initializeProcessMonitoring()
     }
 }

@@ -39,6 +39,9 @@ class ShotBinNotificationManager(
     companion object {
         const val CHANNEL_ALERTS = "shotbin_screenshot_alerts"
         const val CHANNEL_EXPIRY = "shotbin_expiry_alerts"
+        const val CHANNEL_MONITORING = "shotbin_monitoring_service"
+
+        const val MONITORING_NOTIFICATION_ID = 9_901
 
         const val EXTRA_MEDIA_ID = "extra_media_id"
         const val EXTRA_OPEN_TAB = "extra_open_tab"
@@ -75,8 +78,60 @@ class ShotBinNotificationManager(
             description = context.getString(R.string.notif_channel_expiry_desc)
         }
 
+        val monitoringChannel = NotificationChannel(
+            CHANNEL_MONITORING,
+            context.getString(R.string.notif_channel_monitoring_name),
+            NotificationManager.IMPORTANCE_LOW
+        ).apply {
+            description = context.getString(R.string.notif_channel_monitoring_desc)
+            setShowBadge(false)
+            enableVibration(false)
+            setSound(null, null)
+        }
+
         manager.createNotificationChannel(alertsChannel)
         manager.createNotificationChannel(expiryChannel)
+        manager.createNotificationChannel(monitoringChannel)
+    }
+
+    fun buildMonitoringNotification(): android.app.Notification {
+        ensureChannels()
+        val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val openAppPendingIntent = PendingIntent.getActivity(
+            context,
+            MONITORING_NOTIFICATION_ID,
+            openAppIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val stopIntent = Intent(context, ScreenshotMonitoringService::class.java).apply {
+            action = ScreenshotMonitoringService.ACTION_STOP_MONITORING
+        }
+        val stopPendingIntent = PendingIntent.getService(
+            context,
+            MONITORING_NOTIFICATION_ID + 1,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        return NotificationCompat.Builder(context, CHANNEL_MONITORING)
+            .setSmallIcon(android.R.drawable.ic_menu_recent_history)
+            .setContentTitle("ShotBin is monitoring screenshots")
+            .setContentText("New screenshots are detected automatically so you can manage their expiry.")
+            .setStyle(
+                NotificationCompat.BigTextStyle()
+                    .bigText("New screenshots are detected automatically so you can manage their expiry.")
+            )
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setContentIntent(openAppPendingIntent)
+            .addAction(0, "Stop monitoring", stopPendingIntent)
+            .build()
     }
 
     fun hasNotificationPermission(): Boolean {
