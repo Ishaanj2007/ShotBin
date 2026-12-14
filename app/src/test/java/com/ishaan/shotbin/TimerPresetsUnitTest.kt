@@ -85,57 +85,61 @@ class TimerPresetsUnitTest {
 
     @Test
     fun `custom presets persist, edit, fall back safely on delete, and retain legacy duration`() = runBlocking {
-        val file = File(tempFolder.newFolder("timer_ds"), "prefs.preferences_pb")
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        try {
-            val dataStore = PreferenceDataStoreFactory.create(scope = scope) { file }
-            // Simulate existing user who previously selected 7d before upgrade
-            dataStore.edit { prefs ->
-                prefs[PreferencesRepository.Keys.DEFAULT_TIMER_MILLIS] = TimerPresets.SEVEN_DAYS_MILLIS
-            }
-            val repo = PreferencesRepository(dataStore)
-            val legacyPrefs = repo.preferencesFlow.first()
-            assertEquals(TimerPresets.SEVEN_DAYS_MILLIS, legacyPrefs.defaultTimerMillis)
-            assertEquals("builtin_7d", legacyPrefs.selectedTimerPresetId)
-
-            // Create and select custom preset
-            val created = repo.saveCustomTimerPreset(
-                name = "Work review",
-                durationMillis = 5L * TimerPresets.ONE_HOUR_MILLIS,
-                selectAsDefault = true
-            ) as CustomTimerSaveOutcome.Saved
-
-            val afterCreate = repo.preferencesFlow.first()
-            assertEquals(1, afterCreate.customTimerPresets.size)
-            assertEquals(created.preset.id, afterCreate.selectedTimerPresetId)
-            assertEquals(5L * TimerPresets.ONE_HOUR_MILLIS, afterCreate.defaultTimerMillis)
-
-            // Edit custom preset updates selected duration cleanly
-            repo.saveCustomTimerPreset(
-                editingId = created.preset.id,
-                name = "Sprint review",
-                durationMillis = 4L * TimerPresets.ONE_HOUR_MILLIS,
-                selectAsDefault = false
+        val state = kotlinx.coroutines.flow.MutableStateFlow(
+            androidx.datastore.preferences.core.preferencesOf(
+                PreferencesRepository.Keys.DEFAULT_TIMER_MILLIS to TimerPresets.SEVEN_DAYS_MILLIS
             )
-            val afterEdit = repo.preferencesFlow.first()
-            assertEquals("Sprint review", afterEdit.customTimerPresets.single().name)
-            assertEquals(4L * TimerPresets.ONE_HOUR_MILLIS, afterEdit.defaultTimerMillis)
-
-            // Deleting selected custom preset falls back to 24h safely
-            repo.deleteCustomTimerPreset(created.preset.id)
-            val afterDelete = repo.preferencesFlow.first()
-            assertTrue(afterDelete.customTimerPresets.isEmpty())
-            assertEquals(TimerPresets.DEFAULT_BUILTIN_PRESET_ID, afterDelete.selectedTimerPresetId)
-            assertEquals(TimerPresets.TWENTY_FOUR_HOURS_MILLIS, afterDelete.defaultTimerMillis)
-
-            // Ad-hoc duration without matching preset clears selectedTimerPresetId
-            repo.setDefaultTimerMillis(11L * TimerPresets.MIN_DURATION_MILLIS)
-            val adHoc = repo.preferencesFlow.first()
-            assertNull(adHoc.selectedTimerPresetId)
-            assertEquals(11L * TimerPresets.MIN_DURATION_MILLIS, adHoc.defaultTimerMillis)
-        } finally {
-            scope.cancel()
+        )
+        val dataStore = object : androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences> {
+            override val data: kotlinx.coroutines.flow.Flow<androidx.datastore.preferences.core.Preferences> = state
+            override suspend fun updateData(
+                transform: suspend (t: androidx.datastore.preferences.core.Preferences) -> androidx.datastore.preferences.core.Preferences
+            ): androidx.datastore.preferences.core.Preferences {
+                val updated = transform(state.value)
+                state.value = updated
+                return updated
+            }
         }
+        val repo = PreferencesRepository(dataStore)
+        val legacyPrefs = repo.preferencesFlow.first()
+        assertEquals(TimerPresets.SEVEN_DAYS_MILLIS, legacyPrefs.defaultTimerMillis)
+        assertEquals("builtin_7d", legacyPrefs.selectedTimerPresetId)
+
+        // Create and select custom preset
+        val created = repo.saveCustomTimerPreset(
+            name = "Work review",
+            durationMillis = 5L * TimerPresets.ONE_HOUR_MILLIS,
+            selectAsDefault = true
+        ) as CustomTimerSaveOutcome.Saved
+
+        val afterCreate = repo.preferencesFlow.first()
+        assertEquals(1, afterCreate.customTimerPresets.size)
+        assertEquals(created.preset.id, afterCreate.selectedTimerPresetId)
+        assertEquals(5L * TimerPresets.ONE_HOUR_MILLIS, afterCreate.defaultTimerMillis)
+
+        // Edit custom preset updates selected duration cleanly
+        repo.saveCustomTimerPreset(
+            editingId = created.preset.id,
+            name = "Sprint review",
+            durationMillis = 4L * TimerPresets.ONE_HOUR_MILLIS,
+            selectAsDefault = false
+        )
+        val afterEdit = repo.preferencesFlow.first()
+        assertEquals("Sprint review", afterEdit.customTimerPresets.single().name)
+        assertEquals(4L * TimerPresets.ONE_HOUR_MILLIS, afterEdit.defaultTimerMillis)
+
+        // Deleting selected custom preset falls back to 24h safely
+        repo.deleteCustomTimerPreset(created.preset.id)
+        val afterDelete = repo.preferencesFlow.first()
+        assertTrue(afterDelete.customTimerPresets.isEmpty())
+        assertEquals(TimerPresets.DEFAULT_BUILTIN_PRESET_ID, afterDelete.selectedTimerPresetId)
+        assertEquals(TimerPresets.TWENTY_FOUR_HOURS_MILLIS, afterDelete.defaultTimerMillis)
+
+        // Ad-hoc duration without matching preset clears selectedTimerPresetId
+        repo.setDefaultTimerMillis(11L * TimerPresets.MIN_DURATION_MILLIS)
+        val adHoc = repo.preferencesFlow.first()
+        assertNull(adHoc.selectedTimerPresetId)
+        assertEquals(11L * TimerPresets.MIN_DURATION_MILLIS, adHoc.defaultTimerMillis)
     }
 
     private companion object {

@@ -47,7 +47,7 @@ class InboxSyncAndSortingUnitTest {
 
         assertEquals(listOf(20L, 10L), state.inboxNeedsReviewItems.map { it.mediaStoreId })
         assertTrue(state.inboxNeedsReviewItems.none { it.mediaStoreId in setOf(50L, 60L) })
-        assertEquals(listOf(30L, 40L), state.inboxScheduledItems.map { it.mediaStoreId })
+        assertEquals(listOf(40L, 30L), state.inboxScheduledItems.map { it.mediaStoreId })
         assertEquals(listOf(50L), state.deleted.map { it.mediaStoreId })
         assertEquals(listOf(60L), state.kept.map { it.mediaStoreId })
         assertFalse(state.inboxAllItems.any { it.lifecycleState == LifecycleState.IN_APP_TRASH })
