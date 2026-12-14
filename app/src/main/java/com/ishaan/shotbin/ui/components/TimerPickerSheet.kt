@@ -16,6 +16,8 @@ import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -133,9 +135,11 @@ fun TimerPickerBottomSheet(
                 )
             }
 
-            Row(
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 TimerPresets.standardPresets.forEach { preset ->
                     val selected = !showCustomPicker && selectedDurationMillis == preset.durationMillis
@@ -159,9 +163,7 @@ fun TimerPickerBottomSheet(
                                 overflow = TextOverflow.Ellipsis
                             )
                         },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("timer_preset_${preset.label}")
+                        modifier = Modifier.testTag("timer_preset_${preset.label}")
                     )
                 }
                 FilterChip(
@@ -185,9 +187,7 @@ fun TimerPickerBottomSheet(
                             overflow = TextOverflow.Ellipsis
                         )
                     },
-                    modifier = Modifier
-                        .weight(1.25f)
-                        .testTag("timer_preset_custom")
+                    modifier = Modifier.testTag("timer_preset_custom")
                 )
             }
 

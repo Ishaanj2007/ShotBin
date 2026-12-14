@@ -26,6 +26,8 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -1021,9 +1023,11 @@ private fun OnboardingDefaultsStep(
                 )
             }
 
-            Row(
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 TimerPresets.standardPresets.forEach { preset ->
                     FilterChip(
@@ -1038,9 +1042,7 @@ private fun OnboardingDefaultsStep(
                                 overflow = TextOverflow.Ellipsis
                             )
                         },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("onboarding_timer_${preset.label}")
+                        modifier = Modifier.testTag("onboarding_timer_${preset.label}")
                     )
                 }
                 val isCustom = TimerPresets.standardPresets.none {
@@ -1057,9 +1059,7 @@ private fun OnboardingDefaultsStep(
                             overflow = TextOverflow.Ellipsis
                         )
                     },
-                    modifier = Modifier
-                        .weight(1.2f)
-                        .testTag("onboarding_timer_custom")
+                    modifier = Modifier.testTag("onboarding_timer_custom")
                 )
             }
 

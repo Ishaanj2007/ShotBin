@@ -126,22 +126,134 @@ enum class ViewMode(val label: String) {
 
 object TimerPresets {
     const val MIN_DURATION_MILLIS: Long = 60_000L
+    const val FIFTEEN_MINUTES_MILLIS: Long = 15L * 60_000L
+    const val THIRTY_MINUTES_MILLIS: Long = 30L * 60_000L
     const val ONE_HOUR_MILLIS: Long = 60L * 60L * 1000L
+    const val THREE_HOURS_MILLIS: Long = 3L * ONE_HOUR_MILLIS
+    const val SIX_HOURS_MILLIS: Long = 6L * ONE_HOUR_MILLIS
+    const val TWELVE_HOURS_MILLIS: Long = 12L * ONE_HOUR_MILLIS
     const val TWENTY_FOUR_HOURS_MILLIS: Long = 24L * 60L * 60L * 1000L
+    const val TWO_DAYS_MILLIS: Long = 2L * TWENTY_FOUR_HOURS_MILLIS
+    const val THREE_DAYS_MILLIS: Long = 3L * TWENTY_FOUR_HOURS_MILLIS
     const val SEVEN_DAYS_MILLIS: Long = 7L * 24L * 60L * 60L * 1000L
+    const val FOURTEEN_DAYS_MILLIS: Long = 14L * TWENTY_FOUR_HOURS_MILLIS
+    const val THIRTY_DAYS_MILLIS: Long = 30L * TWENTY_FOUR_HOURS_MILLIS
 
     const val MAX_CUSTOM_DAYS = 90
     const val MAX_CUSTOM_HOURS = 23
     const val MAX_CUSTOM_MINUTES = 55
     const val CUSTOM_MINUTE_STEP = 5
+    const val MAX_PRESET_NAME_LENGTH = 24
+    const val MAX_DURATION_MILLIS: Long =
+        ((MAX_CUSTOM_DAYS * 24L + MAX_CUSTOM_HOURS) * 60L + MAX_CUSTOM_MINUTES) * MIN_DURATION_MILLIS
+    const val DEFAULT_BUILTIN_PRESET_ID = "builtin_24h"
 
     data class Preset(val label: String, val durationMillis: Long)
 
-    val standardPresets: List<Preset> = listOf(
-        Preset("1h", ONE_HOUR_MILLIS),
-        Preset("24h", TWENTY_FOUR_HOURS_MILLIS),
-        Preset("7d", SEVEN_DAYS_MILLIS)
+    @Immutable
+    data class TimerPresetItem(
+        val id: String,
+        val name: String,
+        val shortLabel: String,
+        val durationMillis: Long,
+        val isCustom: Boolean = false
     )
+
+    sealed interface CustomValidationResult {
+        data class Valid(val normalizedName: String, val durationMillis: Long) : CustomValidationResult
+        data class Invalid(val reason: String) : CustomValidationResult
+    }
+
+    val builtInPresets: List<TimerPresetItem> = listOf(
+        TimerPresetItem("builtin_15m", "15 minutes", "15m", FIFTEEN_MINUTES_MILLIS),
+        TimerPresetItem("builtin_30m", "30 minutes", "30m", THIRTY_MINUTES_MILLIS),
+        TimerPresetItem("builtin_1h", "1 hour", "1h", ONE_HOUR_MILLIS),
+        TimerPresetItem("builtin_3h", "3 hours", "3h", THREE_HOURS_MILLIS),
+        TimerPresetItem("builtin_6h", "6 hours", "6h", SIX_HOURS_MILLIS),
+        TimerPresetItem("builtin_12h", "12 hours", "12h", TWELVE_HOURS_MILLIS),
+        TimerPresetItem("builtin_24h", "24 hours", "24h", TWENTY_FOUR_HOURS_MILLIS),
+        TimerPresetItem("builtin_2d", "2 days", "2d", TWO_DAYS_MILLIS),
+        TimerPresetItem("builtin_3d", "3 days", "3d", THREE_DAYS_MILLIS),
+        TimerPresetItem("builtin_7d", "7 days", "7d", SEVEN_DAYS_MILLIS),
+        TimerPresetItem("builtin_14d", "14 days", "14d", FOURTEEN_DAYS_MILLIS),
+        TimerPresetItem("builtin_30d", "30 days", "30d", THIRTY_DAYS_MILLIS)
+    )
+
+    val standardPresets: List<Preset> = builtInPresets.map { Preset(it.shortLabel, it.durationMillis) }
+
+    fun allPresets(customPresets: List<TimerPresetItem>): List<TimerPresetItem> =
+        builtInPresets + customPresets
+
+    fun resolveSelectedPreset(
+        selectedPresetId: String?,
+        defaultTimerMillis: Long,
+        customPresets: List<TimerPresetItem>
+    ): TimerPresetItem? {
+        val all = allPresets(customPresets)
+        if (!selectedPresetId.isNullOrBlank()) {
+            all.firstOrNull { it.id == selectedPresetId && it.durationMillis == defaultTimerMillis }
+                ?.let { return it }
+            all.firstOrNull { it.id == selectedPresetId }?.let { return it }
+        }
+        return all.firstOrNull { it.durationMillis == defaultTimerMillis }
+    }
+
+    fun validateCustomPreset(
+        name: String,
+        durationMillis: Long,
+        existingCustomPresets: List<TimerPresetItem>,
+        editingId: String? = null
+    ): CustomValidationResult {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) {
+            return CustomValidationResult.Invalid("Preset name cannot be empty.")
+        }
+        if (trimmed.length > MAX_PRESET_NAME_LENGTH) {
+            return CustomValidationResult.Invalid("Preset name must be $MAX_PRESET_NAME_LENGTH characters or fewer.")
+        }
+        if (durationMillis < MIN_DURATION_MILLIS || durationMillis > MAX_DURATION_MILLIS) {
+            return CustomValidationResult.Invalid("Duration must be between 1 minute and 90 days.")
+        }
+        val conflict = allPresets(existingCustomPresets).any { preset ->
+            preset.id != editingId && preset.name.equals(trimmed, ignoreCase = true)
+        }
+        if (conflict) {
+            return CustomValidationResult.Invalid("A timer preset with that name already exists.")
+        }
+        return CustomValidationResult.Valid(trimmed, durationMillis)
+    }
+
+    fun encodeCustomPresets(presets: List<TimerPresetItem>): String {
+        if (presets.isEmpty()) return ""
+        return presets.joinToString("\n") { preset ->
+            val encodedName = java.net.URLEncoder.encode(preset.name, "UTF-8")
+            "${preset.id}|${preset.durationMillis}|$encodedName"
+        }
+    }
+
+    fun decodeCustomPresets(raw: String?): List<TimerPresetItem> {
+        if (raw.isNullOrBlank()) return emptyList()
+        val seenIds = hashSetOf<String>()
+        return raw.lineSequence()
+            .mapNotNull { line ->
+                val parts = line.split("|", limit = 3)
+                if (parts.size != 3) return@mapNotNull null
+                val id = parts[0].trim()
+                val duration = parts[1].toLongOrNull() ?: return@mapNotNull null
+                val name = runCatching { java.net.URLDecoder.decode(parts[2], "UTF-8") }.getOrNull()?.trim()
+                if (id.isEmpty() || !id.startsWith("custom_") || name.isNullOrEmpty()) return@mapNotNull null
+                if (duration !in MIN_DURATION_MILLIS..MAX_DURATION_MILLIS) return@mapNotNull null
+                if (!seenIds.add(id)) return@mapNotNull null
+                TimerPresetItem(
+                    id = id,
+                    name = name.take(MAX_PRESET_NAME_LENGTH),
+                    shortLabel = formatDuration(duration),
+                    durationMillis = duration,
+                    isCustom = true
+                )
+            }
+            .toList()
+    }
 
     fun formatDuration(durationMillis: Long): String {
         val totalMinutes = (durationMillis / MIN_DURATION_MILLIS).coerceAtLeast(1L)
@@ -156,6 +268,11 @@ object TimerPresets {
     }
 }
 
+sealed interface CustomTimerSaveOutcome {
+    data class Saved(val preset: TimerPresets.TimerPresetItem) : CustomTimerSaveOutcome
+    data class Invalid(val reason: String) : CustomTimerSaveOutcome
+}
+
 sealed interface CustomPathSaveOutcome {
     data class Saved(val displayPath: String, val normalizedKey: String) : CustomPathSaveOutcome
     data class Duplicate(val existingPath: String) : CustomPathSaveOutcome
@@ -167,6 +284,8 @@ sealed interface CustomPathSaveOutcome {
 data class UserPreferences(
     val onboardingCompleted: Boolean = false,
     val defaultTimerMillis: Long = TimerPresets.TWENTY_FOUR_HOURS_MILLIS,
+    val selectedTimerPresetId: String? = TimerPresets.DEFAULT_BUILTIN_PRESET_ID,
+    val customTimerPresets: List<TimerPresets.TimerPresetItem> = emptyList(),
     val deletionMode: DeletionMode = DeletionMode.MOVE_TO_TRASH,
     val itemsDeletedCountingRule: ItemsDeletedCountingRule = ItemsDeletedCountingRule.ON_ANDROID_TRASH,
     val swipeRightAction: SwipeAction = SwipeAction.KEEP,
@@ -205,6 +324,8 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) {
     internal object Keys {
         val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val DEFAULT_TIMER_MILLIS = longPreferencesKey("default_timer_millis")
+        val SELECTED_TIMER_PRESET_ID = stringPreferencesKey("selected_timer_preset_id")
+        val CUSTOM_TIMER_PRESETS = stringPreferencesKey("custom_timer_presets")
         val DELETION_MODE = stringPreferencesKey("deletion_mode")
         val ITEMS_DELETED_COUNTING_RULE = stringPreferencesKey("items_deleted_counting_rule")
         val SWIPE_RIGHT = stringPreferencesKey("swipe_right_action")
@@ -232,14 +353,24 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) {
             }
         }
         .map { prefs ->
-        val resolvedPreset = resolveStoredThemePreset(
-            rawPreset = prefs[Keys.THEME_PRESET],
-            legacyDynamicFlag = prefs[Keys.USE_DYNAMIC_COLOR]
-        )
-        UserPreferences(
-            onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
-            defaultTimerMillis = (prefs[Keys.DEFAULT_TIMER_MILLIS]
-                ?: TimerPresets.TWENTY_FOUR_HOURS_MILLIS).coerceAtLeast(TimerPresets.MIN_DURATION_MILLIS),
+            val resolvedPreset = resolveStoredThemePreset(
+                rawPreset = prefs[Keys.THEME_PRESET],
+                legacyDynamicFlag = prefs[Keys.USE_DYNAMIC_COLOR]
+            )
+            val customTimers = TimerPresets.decodeCustomPresets(prefs[Keys.CUSTOM_TIMER_PRESETS])
+            val resolvedTimerMillis = (prefs[Keys.DEFAULT_TIMER_MILLIS]
+                ?: TimerPresets.TWENTY_FOUR_HOURS_MILLIS).coerceAtLeast(TimerPresets.MIN_DURATION_MILLIS)
+            val storedPresetId = prefs[Keys.SELECTED_TIMER_PRESET_ID]
+            val resolvedTimerPreset = TimerPresets.resolveSelectedPreset(
+                selectedPresetId = storedPresetId,
+                defaultTimerMillis = resolvedTimerMillis,
+                customPresets = customTimers
+            )
+            UserPreferences(
+                onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false,
+                defaultTimerMillis = resolvedTimerPreset?.durationMillis ?: resolvedTimerMillis,
+                selectedTimerPresetId = resolvedTimerPreset?.id,
+                customTimerPresets = customTimers,
             deletionMode = prefs[Keys.DELETION_MODE]
                 ?.let { runCatching { DeletionMode.valueOf(it) }.getOrNull() }
                 ?: DeletionMode.MOVE_TO_TRASH,
@@ -276,8 +407,97 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) {
     }
 
     suspend fun setDefaultTimerMillis(durationMillis: Long) {
-        dataStore.edit {
-            it[Keys.DEFAULT_TIMER_MILLIS] = durationMillis.coerceAtLeast(TimerPresets.MIN_DURATION_MILLIS)
+        val safeMillis = durationMillis.coerceIn(
+            TimerPresets.MIN_DURATION_MILLIS,
+            TimerPresets.MAX_DURATION_MILLIS
+        )
+        dataStore.edit { prefs ->
+            prefs[Keys.DEFAULT_TIMER_MILLIS] = safeMillis
+            val existingCustom = TimerPresets.decodeCustomPresets(prefs[Keys.CUSTOM_TIMER_PRESETS])
+            val matching = TimerPresets.allPresets(existingCustom)
+                .firstOrNull { it.durationMillis == safeMillis }
+            if (matching != null) {
+                prefs[Keys.SELECTED_TIMER_PRESET_ID] = matching.id
+            } else {
+                prefs.remove(Keys.SELECTED_TIMER_PRESET_ID)
+            }
+        }
+    }
+
+    suspend fun selectTimerPreset(preset: TimerPresets.TimerPresetItem) {
+        val safeMillis = preset.durationMillis.coerceIn(
+            TimerPresets.MIN_DURATION_MILLIS,
+            TimerPresets.MAX_DURATION_MILLIS
+        )
+        dataStore.edit { prefs ->
+            prefs[Keys.SELECTED_TIMER_PRESET_ID] = preset.id
+            prefs[Keys.DEFAULT_TIMER_MILLIS] = safeMillis
+        }
+    }
+
+    suspend fun saveCustomTimerPreset(
+        editingId: String? = null,
+        name: String,
+        durationMillis: Long,
+        selectAsDefault: Boolean = false
+    ): CustomTimerSaveOutcome {
+        var outcome: CustomTimerSaveOutcome = CustomTimerSaveOutcome.Invalid("Unable to save preset.")
+        dataStore.edit { prefs ->
+            val current = TimerPresets.decodeCustomPresets(prefs[Keys.CUSTOM_TIMER_PRESETS])
+            when (
+                val validation = TimerPresets.validateCustomPreset(
+                    name = name,
+                    durationMillis = durationMillis,
+                    existingCustomPresets = current,
+                    editingId = editingId
+                )
+            ) {
+                is TimerPresets.CustomValidationResult.Invalid -> {
+                    outcome = CustomTimerSaveOutcome.Invalid(validation.reason)
+                }
+                is TimerPresets.CustomValidationResult.Valid -> {
+                    val presetId = if (!editingId.isNullOrBlank() && editingId.startsWith("custom_")) {
+                        editingId
+                    } else {
+                        "custom_${java.util.UUID.randomUUID().toString().replace("-", "").take(12)}"
+                    }
+                    val savedItem = TimerPresets.TimerPresetItem(
+                        id = presetId,
+                        name = validation.normalizedName,
+                        shortLabel = TimerPresets.formatDuration(validation.durationMillis),
+                        durationMillis = validation.durationMillis,
+                        isCustom = true
+                    )
+                    val updatedList = if (current.any { it.id == presetId }) {
+                        current.map { if (it.id == presetId) savedItem else it }
+                    } else {
+                        current + savedItem
+                    }
+                    prefs[Keys.CUSTOM_TIMER_PRESETS] = TimerPresets.encodeCustomPresets(updatedList)
+                    if (selectAsDefault || prefs[Keys.SELECTED_TIMER_PRESET_ID] == presetId) {
+                        prefs[Keys.SELECTED_TIMER_PRESET_ID] = presetId
+                        prefs[Keys.DEFAULT_TIMER_MILLIS] = savedItem.durationMillis
+                    }
+                    outcome = CustomTimerSaveOutcome.Saved(savedItem)
+                }
+            }
+        }
+        return outcome
+    }
+
+    suspend fun deleteCustomTimerPreset(presetId: String) {
+        dataStore.edit { prefs ->
+            val current = TimerPresets.decodeCustomPresets(prefs[Keys.CUSTOM_TIMER_PRESETS])
+            val updated = current.filterNot { it.id == presetId }
+            if (updated.isEmpty()) {
+                prefs.remove(Keys.CUSTOM_TIMER_PRESETS)
+            } else {
+                prefs[Keys.CUSTOM_TIMER_PRESETS] = TimerPresets.encodeCustomPresets(updated)
+            }
+            if (prefs[Keys.SELECTED_TIMER_PRESET_ID] == presetId) {
+                prefs[Keys.SELECTED_TIMER_PRESET_ID] = TimerPresets.DEFAULT_BUILTIN_PRESET_ID
+                prefs[Keys.DEFAULT_TIMER_MILLIS] = TimerPresets.TWENTY_FOUR_HOURS_MILLIS
+            }
         }
     }
 

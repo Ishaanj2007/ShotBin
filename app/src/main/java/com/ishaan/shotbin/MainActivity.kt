@@ -496,7 +496,17 @@ class MainActivity : ComponentActivity() {
                                 onResetPopupPosition = viewModel::resetPopupPosition,
                                 onClearDetectionDiagnostics = viewModel::clearDetectionDiagnostics,
                                 customPathState = uiState.customPathState,
-                                onClearCustomPathFeedback = viewModel::clearCustomPathFeedback
+                                onClearCustomPathFeedback = viewModel::clearCustomPathFeedback,
+                                onSelectTimerPreset = viewModel::selectTimerPreset,
+                                onSaveCustomTimerPreset = { editingId, name, durationMillis ->
+                                    viewModel.saveCustomTimerPreset(
+                                        editingId = editingId,
+                                        name = name,
+                                        durationMillis = durationMillis,
+                                        selectAsDefault = true
+                                    )
+                                },
+                                onDeleteCustomTimerPreset = viewModel::deleteCustomTimerPreset
                             )
                         }
 

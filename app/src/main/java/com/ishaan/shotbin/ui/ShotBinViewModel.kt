@@ -1655,6 +1655,47 @@ class ShotBinViewModel(
         }
     }
 
+    fun selectTimerPreset(preset: TimerPresets.TimerPresetItem) {
+        viewModelScope.launch(Dispatchers.IO) {
+            container.preferencesRepository.selectTimerPreset(preset)
+        }
+    }
+
+    fun saveCustomTimerPreset(
+        editingId: String? = null,
+        name: String,
+        durationMillis: Long,
+        selectAsDefault: Boolean = true
+    ) {
+        viewModelScope.launch(Dispatchers.IO) {
+            when (
+                val outcome = container.preferencesRepository.saveCustomTimerPreset(
+                    editingId = editingId,
+                    name = name,
+                    durationMillis = durationMillis,
+                    selectAsDefault = selectAsDefault
+                )
+            ) {
+                is com.ishaan.shotbin.data.preferences.CustomTimerSaveOutcome.Saved -> {
+                    _effects.emit(
+                        ShotBinEffect.ShowMessage(
+                            "Saved preset \"${outcome.preset.name}\" (${outcome.preset.shortLabel})"
+                        )
+                    )
+                }
+                is com.ishaan.shotbin.data.preferences.CustomTimerSaveOutcome.Invalid -> {
+                    _effects.emit(ShotBinEffect.ShowMessage(outcome.reason))
+                }
+            }
+        }
+    }
+
+    fun deleteCustomTimerPreset(presetId: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            container.preferencesRepository.deleteCustomTimerPreset(presetId)
+        }
+    }
+
     fun setDeletionMode(mode: DeletionMode) {
         viewModelScope.launch(Dispatchers.IO) {
             container.preferencesRepository.setDeletionMode(mode)
