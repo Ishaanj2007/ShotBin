@@ -405,12 +405,18 @@ class HomeDashboardAndNavigationRobolectricTest {
         }
 
         composeRule.onNodeWithTag("inbox_action_guide_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("workspace_header_back_arrow").assertIsDisplayed()
+        composeRule.onNodeWithTag("workspace_brand_home_button").assertIsDisplayed()
         tab.value = HomeTab.KEPT
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inbox_action_guide_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("workspace_header_back_arrow").assertIsDisplayed()
+        composeRule.onNodeWithTag("workspace_brand_home_button").assertIsDisplayed()
         tab.value = HomeTab.DELETED
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inbox_action_guide_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("workspace_header_back_arrow").assertIsDisplayed()
+        composeRule.onNodeWithTag("workspace_brand_home_button").assertIsDisplayed()
 
         composeRule.onNodeWithTag("inbox_guide_dismiss_button").performClick()
         composeRule.waitForIdle()
