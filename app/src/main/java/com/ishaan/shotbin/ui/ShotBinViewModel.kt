@@ -46,6 +46,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import java.io.File
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -334,7 +335,13 @@ class ShotBinViewModel(
                 initialValue = UserPreferences() to false
             )
 
-    private val prefsFlow: Flow<UserPreferences> = loadedPrefsState.map { it.first }
+    private val prefsFlow: StateFlow<UserPreferences> = loadedPrefsState
+        .map { it.first }
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = UserPreferences()
+        )
     private val preferencesLoaded: Flow<Boolean> = loadedPrefsState.map { it.second }
 
     init {
