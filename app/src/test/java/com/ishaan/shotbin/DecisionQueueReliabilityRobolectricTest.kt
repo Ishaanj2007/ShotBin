@@ -780,4 +780,16 @@ class DecisionQueueReliabilityRobolectricTest {
         assertEquals(saved.preset.durationMillis, observedOptions.single().defaultTimerMillis)
         assertEquals("Focus 5h", observedOptions.single().selectedPresetName)
     }
+
+    @Test
+    fun `observePending emits new captures live and orders newest screenshots first`() = runTest {
+        val dao = db.screenshotDao()
+        val older = candidate(940L, offsetMs = -10_000L)
+        val newer = candidate(941L, offsetMs = 10_000L)
+        lifecycleEngine.onNewScreenshotDetected(older, queueForDecisionPopup = false)
+        lifecycleEngine.onNewScreenshotDetected(newer, queueForDecisionPopup = false)
+
+        val emitted = dao.observePending().first()
+        assertEquals(listOf(941L, 940L), emitted.map { it.mediaStoreId })
+    }
 }

@@ -117,11 +117,20 @@ class ScreenshotDetectionCoordinator(
 
             for (targetId in captureContext.targetMediaStoreIds) {
                 when (
-                    val itemResult = mediaScanner.scanSingleMediaItem(
-                        mediaStoreId = targetId,
-                        customFolders = prefs.customFolders,
-                        correlationId = correlationId
-                    )
+                    val itemResult = if (captureContext.volumeName.isNullOrBlank()) {
+                        mediaScanner.scanSingleMediaItem(
+                            mediaStoreId = targetId,
+                            customFolders = prefs.customFolders,
+                            correlationId = correlationId
+                        )
+                    } else {
+                        mediaScanner.scanSingleMediaItemForVolume(
+                            mediaStoreId = targetId,
+                            customFolders = prefs.customFolders,
+                            correlationId = correlationId,
+                            volumeName = captureContext.volumeName
+                        )
+                    }
                 ) {
                     is SingleMediaItemResult.Resolved -> {
                         val candidate = itemResult.screenshot

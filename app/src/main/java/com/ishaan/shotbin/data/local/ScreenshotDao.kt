@@ -19,7 +19,7 @@ interface ScreenshotDao {
         """
         SELECT * FROM screenshots
         WHERE lifecycleState IN ('PENDING_DECISION', 'TIMED')
-        ORDER BY COALESCE(expiresAtMillis, 9223372036854775807) ASC, detectedAtMillis DESC
+        ORDER BY dateAddedMillis DESC, detectedAtMillis DESC, mediaStoreId DESC
         """
     )
     fun observePending(): Flow<List<ScreenshotEntity>>

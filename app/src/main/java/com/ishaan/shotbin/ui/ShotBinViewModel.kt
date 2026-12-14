@@ -322,6 +322,7 @@ class ShotBinViewModel(
     private val stagingOperationInProgressIds = MutableStateFlow<Set<Long>>(emptySet())
     private val timerOperationInProgressIds = MutableStateFlow<Set<Long>>(emptySet())
     private var lastObservedMediaAccess: MediaAccessLevel? = null
+    private var lastObservedPendingCount: Int = -1
 
     private val loadedPrefsState: StateFlow<Pair<UserPreferences, Boolean>> =
         container.preferencesRepository.preferencesFlow
@@ -358,7 +359,17 @@ class ShotBinViewModel(
         container.lifecycleEngine.pendingScreenshots,
         container.lifecycleEngine.deletedScreenshots,
         container.lifecycleEngine.keptScreenshots
-    ) { pending, deleted, kept -> Triple(pending, deleted, kept) }
+    ) { pending, deleted, kept ->
+        if (lastObservedPendingCount >= 0 && pending.size > lastObservedPendingCount) {
+            val newestId = pending.firstOrNull()?.mediaStoreId
+            container.detectionDiagnostics.record(
+                type = DetectionEventType.INBOX_SYNC_UPDATED,
+                detail = "Inbox Flow emitted pending=${pending.size} (newestId=$newestId)"
+            )
+        }
+        lastObservedPendingCount = pending.size
+        Triple(pending, deleted, kept)
+    }
 
     private val interactionFlow = combine(
         combine(activeTab, inboxFilter, deletedFilter) { tab, iFilter, tFilter ->
@@ -501,7 +512,13 @@ class ShotBinViewModel(
         } ?: pending).let { scoped ->
             when (interaction.inboxFilter) {
                 InboxFilter.NEEDS_REVIEW -> scoped.filter { it.lifecycleState == LifecycleState.PENDING_DECISION }
-                InboxFilter.SCHEDULED -> scoped.filter { it.lifecycleState == LifecycleState.TIMED }
+                InboxFilter.SCHEDULED -> scoped
+                    .filter { it.lifecycleState == LifecycleState.TIMED }
+                    .sortedWith(
+                        compareBy<ScreenshotEntity> { it.expiresAtMillis ?: Long.MAX_VALUE }
+                            .thenByDescending { it.dateAddedMillis }
+                            .thenByDescending { it.mediaStoreId }
+                    )
             }
         }
 

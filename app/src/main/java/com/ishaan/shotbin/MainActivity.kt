@@ -221,6 +221,7 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(uiState.preferencesLoaded, uiState.preferences.onboardingCompleted, shouldOpenWorkspace) {
                 if (uiState.preferencesLoaded && uiState.preferences.onboardingCompleted && shouldOpenWorkspace) {
                     pendingWorkspaceDeepLink.value = false
+                    viewModel.clearActiveFolderFilter()
                     if (navController.currentDestination?.route != ROUTE_WORKSPACE) {
                         navController.navigate(ROUTE_WORKSPACE) {
                             launchSingleTop = true

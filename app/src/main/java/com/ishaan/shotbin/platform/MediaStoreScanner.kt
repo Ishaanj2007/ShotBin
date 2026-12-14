@@ -46,7 +46,8 @@ data class CaptureEventContext(
     val targetMediaStoreIds: Set<Long> = emptySet(),
     val hasCollectionEvent: Boolean = false,
     val attemptNumber: Int = 1,
-    val isRetry: Boolean = false
+    val isRetry: Boolean = false,
+    val volumeName: String? = null
 )
 
 sealed interface SingleMediaItemResult {
@@ -137,6 +138,44 @@ open class MediaStoreScanner(
         customFolders: Set<String>,
         correlationId: String? = null
     ): SingleMediaItemResult {
+        val baseUri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        return scanSingleMediaItemWithBaseUri(
+            mediaStoreId = mediaStoreId,
+            baseUri = baseUri,
+            customFolders = customFolders,
+            correlationId = correlationId
+        )
+    }
+
+    open fun scanSingleMediaItemForVolume(
+        mediaStoreId: Long,
+        customFolders: Set<String>,
+        correlationId: String? = null,
+        volumeName: String? = null
+    ): SingleMediaItemResult {
+        if (!volumeName.isNullOrBlank()) {
+            val volumeBaseUri = runCatching { MediaStore.Images.Media.getContentUri(volumeName) }.getOrNull()
+            if (volumeBaseUri != null && volumeBaseUri != MediaStore.Images.Media.EXTERNAL_CONTENT_URI) {
+                val res = scanSingleMediaItemWithBaseUri(
+                    mediaStoreId = mediaStoreId,
+                    baseUri = volumeBaseUri,
+                    customFolders = customFolders,
+                    correlationId = correlationId
+                )
+                if (res !is SingleMediaItemResult.NotFoundYet) {
+                    return res
+                }
+            }
+        }
+        return scanSingleMediaItem(mediaStoreId, customFolders, correlationId)
+    }
+
+    private fun scanSingleMediaItemWithBaseUri(
+        mediaStoreId: Long,
+        baseUri: Uri,
+        customFolders: Set<String>,
+        correlationId: String? = null
+    ): SingleMediaItemResult {
         if (mediaStoreId <= 0L) return SingleMediaItemResult.NotFoundYet
         val access = checkMediaAccessLevel()
         if (access == MediaAccessLevel.DENIED) {
@@ -162,7 +201,7 @@ open class MediaStoreScanner(
         }
 
         val itemUri = ContentUris.withAppendedId(
-            MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+            baseUri,
             mediaStoreId
         )
         val projection = buildMediaProjection()
@@ -850,6 +889,7 @@ class ScreenshotContentObserver(
         val correlationId: String,
         val firstEventTimeMillis: Long,
         var latestEventTimeMillis: Long,
+        var volumeName: String? = null,
         var version: Long = 1L,
         var pendingSignal: Boolean = false,
         var wakeSignal: CompletableDeferred<Unit>? = null,
@@ -938,6 +978,7 @@ class ScreenshotContentObserver(
             if (existing != null) {
                 existing.version++
                 existing.latestEventTimeMillis = now
+                if (!volumeName.isNullOrBlank()) existing.volumeName = volumeName
                 existing.pendingSignal = true
                 existing.wakeSignal?.complete(Unit)
                 correlationId = existing.correlationId
@@ -957,7 +998,8 @@ class ScreenshotContentObserver(
                         mediaStoreId = mediaStoreId,
                         correlationId = corrId,
                         firstEventTimeMillis = now,
-                        latestEventTimeMillis = now
+                        latestEventTimeMillis = now,
+                        volumeName = volumeName
                     )
                     activeItemTrackers[mediaStoreId] = tracker
                     tracker.job = scope.launch {
@@ -1063,7 +1105,8 @@ class ScreenshotContentObserver(
                     targetMediaStoreIds = setOf(tracker.mediaStoreId),
                     hasCollectionEvent = false,
                     attemptNumber = attemptNumber,
-                    isRetry = attemptNumber > 1
+                    isRetry = attemptNumber > 1,
+                    volumeName = tracker.volumeName
                 )
 
                 val outcome = handler(ctx)
