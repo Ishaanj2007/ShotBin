@@ -499,11 +499,13 @@ class MainActivity : ComponentActivity() {
                                 customPathState = uiState.customPathState,
                                 onClearCustomPathFeedback = viewModel::clearCustomPathFeedback,
                                 onSelectTimerPreset = viewModel::selectTimerPreset,
-                                onSaveCustomTimerPreset = { editingId, name, durationMillis ->
+                                onSaveCustomTimerPreset = { editingId, name, t1, t2, t3 ->
                                     viewModel.saveCustomTimerPreset(
                                         editingId = editingId,
                                         name = name,
-                                        durationMillis = durationMillis,
+                                        timer1Millis = t1,
+                                        timer2Millis = t2,
+                                        timer3Millis = t3,
                                         selectAsDefault = true
                                     )
                                 },
@@ -563,7 +565,7 @@ class MainActivity : ComponentActivity() {
                             title = if (count == 1) "Schedule cleanup timer" else "Schedule timer for $count screenshots",
                             subtitle = "Screenshots stay in Inbox until the timer expires, then appear in Trash ready for removal.",
                             initialDurationMillis = uiState.timerPickerInitialMillis,
-                            customPresets = uiState.preferences.customTimerPresets,
+                            activeCombination = uiState.preferences.activeTimerCombination,
                             onDismiss = viewModel::closeTimerPicker,
                             onConfirmDuration = { durationMillis, isCustomSelection ->
                                 viewModel.applyTimer(

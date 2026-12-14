@@ -1679,7 +1679,7 @@ class ShotBinViewModel(
         }
     }
 
-    fun selectTimerPreset(preset: TimerPresets.TimerPresetItem) {
+    fun selectTimerPreset(preset: TimerPresets.TimerCombinationPreset) {
         viewModelScope.launch(Dispatchers.IO) {
             container.preferencesRepository.selectTimerPreset(preset)
         }
@@ -1688,7 +1688,9 @@ class ShotBinViewModel(
     fun saveCustomTimerPreset(
         editingId: String? = null,
         name: String,
-        durationMillis: Long,
+        timer1Millis: Long,
+        timer2Millis: Long,
+        timer3Millis: Long,
         selectAsDefault: Boolean = true
     ) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -1696,14 +1698,17 @@ class ShotBinViewModel(
                 val outcome = container.preferencesRepository.saveCustomTimerPreset(
                     editingId = editingId,
                     name = name,
-                    durationMillis = durationMillis,
+                    timer1Millis = timer1Millis,
+                    timer2Millis = timer2Millis,
+                    timer3Millis = timer3Millis,
                     selectAsDefault = selectAsDefault
                 )
             ) {
                 is com.ishaan.shotbin.data.preferences.CustomTimerSaveOutcome.Saved -> {
+                    val summary = outcome.preset.durations.joinToString(" · ") { TimerPresets.formatDuration(it) }
                     _effects.emit(
                         ShotBinEffect.ShowMessage(
-                            "Saved preset \"${outcome.preset.name}\" (${outcome.preset.shortLabel})"
+                            "Saved preset \"${outcome.preset.name}\" ($summary)"
                         )
                     )
                 }

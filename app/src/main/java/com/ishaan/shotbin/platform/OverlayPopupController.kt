@@ -134,6 +134,7 @@ data class OverlayPopupDisplayOptions(
     val themePreset: ThemePreset = ThemePreset.LAVENDER_PULSE,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val defaultTimerMillis: Long = TimerPresets.TWENTY_FOUR_HOURS_MILLIS,
+    val timerChoicesMillis: List<Long> = TimerPresets.defaultCombination.durations,
     val selectedPresetName: String? = null,
     val savedCenterXFraction: Float? = null,
     val savedCenterYFraction: Float? = null,
@@ -1215,39 +1216,41 @@ open class OverlayPopupController(
             }
         }
 
-        val defaultShort = TimerPresets.formatDuration(options.defaultTimerMillis)
-        val defaultChipLabel = options.selectedPresetName
-            ?.takeIf { it.isNotBlank() && !it.equals(defaultShort, ignoreCase = true) }
-            ?.let { "$it · $defaultShort" }
-            ?: defaultShort
+        val choices = options.timerChoicesMillis
+            .take(3)
+            .ifEmpty { TimerPresets.defaultCombination.durations }
 
-        val defaultPresetChip = createActionPill(
-            label = defaultChipLabel,
-            bgColor = palette.chipBg,
-            textColor = palette.chipText,
-            strokeColor = palette.chipStroke,
-            weight = 1.4f,
-            minHeightDp = 44,
-            startMarginDp = 0,
-            endMarginDp = 4,
-            testTag = "shotbin_overlay_preset_$defaultShort"
-        ) {
-            commitAndDismiss {
-                callbacks.onSelectTimer(
-                    mediaStoreId = entity.mediaStoreId,
-                    durationMillis = options.defaultTimerMillis,
-                    isCustomSelection = false
-                )
+        choices.forEachIndexed { index, durationMillis ->
+            val shortLabel = TimerPresets.formatDuration(durationMillis)
+            val isDefaultChoice = durationMillis == options.defaultTimerMillis
+            val chip = createActionPill(
+                label = shortLabel,
+                bgColor = if (isDefaultChoice) palette.timerBg else palette.chipBg,
+                textColor = if (isDefaultChoice) palette.timerText else palette.chipText,
+                strokeColor = if (isDefaultChoice) null else palette.chipStroke,
+                weight = 1f,
+                minHeightDp = 44,
+                startMarginDp = if (index == 0) 0 else 4,
+                endMarginDp = 4,
+                testTag = "shotbin_overlay_preset_$shortLabel"
+            ) {
+                commitAndDismiss {
+                    callbacks.onSelectTimer(
+                        mediaStoreId = entity.mediaStoreId,
+                        durationMillis = durationMillis,
+                        isCustomSelection = false
+                    )
+                }
             }
+            presetsRow.addView(chip)
         }
-        presetsRow.addView(defaultPresetChip)
 
         val customChip = createActionPill(
             label = "Custom…",
-            bgColor = palette.timerBg,
-            textColor = palette.timerText,
-            strokeColor = null,
-            weight = 1f,
+            bgColor = palette.chipBg,
+            textColor = palette.chipText,
+            strokeColor = palette.chipStroke,
+            weight = 1.2f,
             minHeightDp = 44,
             startMarginDp = 4,
             endMarginDp = 0,

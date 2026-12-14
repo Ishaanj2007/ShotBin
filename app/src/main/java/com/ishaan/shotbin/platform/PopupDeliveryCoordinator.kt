@@ -11,6 +11,7 @@ data class ForegroundPopupState(
     val queuePosition: Int,
     val queueTotal: Int,
     val defaultTimerMillis: Long,
+    val timerChoicesMillis: List<Long> = com.ishaan.shotbin.data.preferences.TimerPresets.defaultCombination.durations,
     val selectedPresetName: String? = null,
     val correlationId: String?
 )
@@ -51,6 +52,7 @@ class PopupDeliveryCoordinator(
         queueTotal: Int,
         defaultTimerMillis: Long,
         correlationId: String?,
+        timerChoicesMillis: List<Long> = com.ishaan.shotbin.data.preferences.TimerPresets.defaultCombination.durations,
         selectedPresetName: String? = null
     ): Boolean {
         if (!foregroundResumed.get()) return false
@@ -63,6 +65,7 @@ class PopupDeliveryCoordinator(
             queuePosition = 1,
             queueTotal = queueTotal,
             defaultTimerMillis = defaultTimerMillis,
+            timerChoicesMillis = timerChoicesMillis,
             selectedPresetName = selectedPresetName,
             correlationId = correlationId
         )

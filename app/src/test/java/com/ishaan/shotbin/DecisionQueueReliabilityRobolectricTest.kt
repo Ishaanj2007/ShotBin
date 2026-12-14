@@ -768,7 +768,9 @@ class DecisionQueueReliabilityRobolectricTest {
 
         val saved = preferencesRepository.saveCustomTimerPreset(
             name = "Focus 5h",
-            durationMillis = 5L * com.ishaan.shotbin.data.preferences.TimerPresets.ONE_HOUR_MILLIS,
+            timer1Millis = 1L * com.ishaan.shotbin.data.preferences.TimerPresets.ONE_HOUR_MILLIS,
+            timer2Millis = 5L * com.ishaan.shotbin.data.preferences.TimerPresets.ONE_HOUR_MILLIS,
+            timer3Millis = 2L * com.ishaan.shotbin.data.preferences.TimerPresets.TWENTY_FOUR_HOURS_MILLIS,
             selectAsDefault = true
         ) as com.ishaan.shotbin.data.preferences.CustomTimerSaveOutcome.Saved
 
@@ -777,7 +779,8 @@ class DecisionQueueReliabilityRobolectricTest {
         advanceUntilIdle()
 
         assertEquals(1, observedOptions.size)
-        assertEquals(saved.preset.durationMillis, observedOptions.single().defaultTimerMillis)
+        assertEquals(saved.preset.timer2Millis, observedOptions.single().defaultTimerMillis)
+        assertEquals(saved.preset.durations, observedOptions.single().timerChoicesMillis)
         assertEquals("Focus 5h", observedOptions.single().selectedPresetName)
     }
 

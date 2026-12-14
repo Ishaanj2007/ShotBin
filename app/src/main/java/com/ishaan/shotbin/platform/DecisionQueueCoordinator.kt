@@ -380,18 +380,15 @@ class DecisionQueueCoordinator(
                     correlationId = corrId
                 )
                 val prefs = preferencesRepository.preferencesFlow.first()
-                val resolvedPresetName = TimerPresets.resolveSelectedPreset(
-                    selectedPresetId = prefs.selectedTimerPresetId,
-                    defaultTimerMillis = prefs.defaultTimerMillis,
-                    customPresets = prefs.customTimerPresets
-                )?.name
+                val activeCombination = prefs.activeTimerCombination
 
                 if (popupDeliveryCoordinator?.showInForeground(
                         entity = presentingEntity,
                         queueTotal = queueTotal,
                         defaultTimerMillis = prefs.defaultTimerMillis,
                         correlationId = corrId,
-                        selectedPresetName = resolvedPresetName
+                        timerChoicesMillis = activeCombination.durations,
+                        selectedPresetName = activeCombination.name
                     ) == true
                 ) {
                     diagnostics.record(
@@ -413,7 +410,8 @@ class DecisionQueueCoordinator(
                     themePreset = prefs.themePreset,
                     themeMode = prefs.themeMode,
                     defaultTimerMillis = prefs.defaultTimerMillis,
-                    selectedPresetName = resolvedPresetName,
+                    timerChoicesMillis = activeCombination.durations,
+                    selectedPresetName = activeCombination.name,
                     savedCenterXFraction = prefs.popupCenterXFraction,
                     savedCenterYFraction = prefs.popupCenterYFraction,
                     queuePosition = 1,
@@ -570,16 +568,13 @@ class DecisionQueueCoordinator(
      */
     suspend fun showPreviewPopup(previewEntity: ScreenshotEntity): Boolean {
         val prefs = preferencesRepository.preferencesFlow.first()
-        val resolvedPresetName = TimerPresets.resolveSelectedPreset(
-            selectedPresetId = prefs.selectedTimerPresetId,
-            defaultTimerMillis = prefs.defaultTimerMillis,
-            customPresets = prefs.customTimerPresets
-        )?.name
+        val activeCombination = prefs.activeTimerCombination
         val options = OverlayPopupDisplayOptions(
             themePreset = prefs.themePreset,
             themeMode = prefs.themeMode,
             defaultTimerMillis = prefs.defaultTimerMillis,
-            selectedPresetName = resolvedPresetName,
+            timerChoicesMillis = activeCombination.durations,
+            selectedPresetName = activeCombination.name,
             savedCenterXFraction = prefs.popupCenterXFraction,
             savedCenterYFraction = prefs.popupCenterYFraction,
             queuePosition = 1,

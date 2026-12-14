@@ -148,14 +148,12 @@ fun SettingsScreen(
     onClearDetectionDiagnostics: () -> Unit = {},
     customPathState: CustomPathUiState = CustomPathUiState(),
     onClearCustomPathFeedback: () -> Unit = {},
-    onSelectTimerPreset: (TimerPresets.TimerPresetItem) -> Unit = { preset ->
-        onSetDefaultTimer(preset.durationMillis)
-    },
-    onSaveCustomTimerPreset: (editingId: String?, name: String, durationMillis: Long) -> Unit = { _, _, _ -> },
+    onSelectTimerPreset: (TimerPresets.TimerCombinationPreset) -> Unit = {},
+    onSaveCustomTimerPreset: (editingId: String?, name: String, timer1Millis: Long, timer2Millis: Long, timer3Millis: Long) -> Unit = { _, _, _, _, _ -> },
     onDeleteCustomTimerPreset: (String) -> Unit = {}
 ) {
     var showDefaultTimerSheet by remember { mutableStateOf(false) }
-    var editingCustomPreset by remember { mutableStateOf<TimerPresets.TimerPresetItem?>(null) }
+    var editingCustomPreset by remember { mutableStateOf<TimerPresets.TimerCombinationPreset?>(null) }
     var showCreateCustomPresetDialog by remember { mutableStateOf(false) }
     var showAddFolderInput by remember { mutableStateOf(false) }
     var showDiagnosticsDialog by remember { mutableStateOf(false) }
@@ -568,11 +566,7 @@ fun SettingsScreen(
                                 .padding(ShotBinTokens.CardPadding),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            val selectedPreset = TimerPresets.resolveSelectedPreset(
-                                selectedPresetId = preferences.selectedTimerPresetId,
-                                defaultTimerMillis = preferences.defaultTimerMillis,
-                                customPresets = preferences.customTimerPresets
-                            )
+                            val activeCombination = preferences.activeTimerCombination
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -580,16 +574,14 @@ fun SettingsScreen(
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Text(
-                                        text = "Default expiry timer",
+                                        text = "Timer preset combination",
                                         style = MaterialTheme.typography.titleSmall
                                     )
-                                    if (selectedPreset != null) {
-                                        Text(
-                                            text = "Active preset: ${selectedPreset.name}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                                    Text(
+                                        text = "Active: ${activeCombination.name} (${activeCombination.durations.joinToString(" · ") { TimerPresets.formatDuration(it) }})",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
                                 ShotBinCountPill(
                                     text = TimerPresets.formatDuration(preferences.defaultTimerMillis),
@@ -598,30 +590,124 @@ fun SettingsScreen(
                                 )
                             }
 
+                            // Built-in & custom 3-duration combinations
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TimerPresets.allCombinations(preferences.customTimerPresets).forEach { combination ->
+                                    val isSelected = activeCombination.id == combination.id
+                                    val comboSummary = combination.durations.joinToString(" · ") {
+                                        TimerPresets.formatDuration(it)
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { onSelectTimerPreset(combination) }
+                                            .padding(vertical = 4.dp)
+                                            .testTag("settings_preset_combo_${combination.id}"),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.weight(1f),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            RadioButton(
+                                                selected = isSelected,
+                                                onClick = { onSelectTimerPreset(combination) }
+                                            )
+                                            Column {
+                                                Text(
+                                                    text = combination.name,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = comboSummary,
+                                                    style = TimerMonoStyle,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                        if (combination.isCustom) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                IconButton(
+                                                    onClick = {
+                                                        editingCustomPreset = combination
+                                                        showCreateCustomPresetDialog = true
+                                                    },
+                                                    modifier = Modifier.testTag("settings_edit_custom_preset_${combination.id}")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Edit,
+                                                        contentDescription = "Edit ${combination.name}"
+                                                    )
+                                                }
+                                                IconButton(
+                                                    onClick = { onDeleteCustomTimerPreset(combination.id) },
+                                                    modifier = Modifier.testTag("settings_delete_custom_preset_${combination.id}")
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.DeleteOutline,
+                                                        contentDescription = "Delete ${combination.name}"
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            OutlinedButton(
+                                onClick = {
+                                    editingCustomPreset = null
+                                    showCreateCustomPresetDialog = true
+                                },
+                                shape = ShotBinTokens.ControlShape,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 40.dp)
+                                    .testTag("settings_add_custom_preset")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Add custom 3-timer preset")
+                            }
+
+                            ShotBinInsetDivider()
+
+                            Text(
+                                text = "Quick swipe-down timer",
+                                style = MaterialTheme.typography.titleSmall
+                            )
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                TimerPresets.builtInPresets.forEach { preset ->
-                                    val isSelected = selectedPreset?.id == preset.id ||
-                                        (selectedPreset == null && preferences.defaultTimerMillis == preset.durationMillis)
+                                TimerPresets.presetsForCombination(activeCombination).forEach { preset ->
                                     FilterChip(
-                                        selected = isSelected,
-                                        onClick = { onSelectTimerPreset(preset) },
+                                        selected = preferences.defaultTimerMillis == preset.durationMillis,
+                                        onClick = { onSetDefaultTimer(preset.durationMillis) },
                                         label = {
                                             Text(
-                                                text = preset.shortLabel,
+                                                text = preset.label,
                                                 style = TimerMonoStyle,
                                                 maxLines = 1,
                                                 softWrap = false,
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         },
-                                        modifier = Modifier.testTag("settings_default_${preset.shortLabel}")
+                                        modifier = Modifier.testTag("settings_default_${preset.label}")
                                     )
                                 }
-                                val isAdHocCustom = selectedPreset == null
+                                val isAdHocCustom = activeCombination.durations.none {
+                                    it == preferences.defaultTimerMillis
+                                }
                                 FilterChip(
                                     selected = isAdHocCustom,
                                     onClick = { showDefaultTimerSheet = true },
@@ -635,108 +721,6 @@ fun SettingsScreen(
                                     },
                                     modifier = Modifier.testTag("settings_default_custom")
                                 )
-                            }
-
-                            ShotBinInsetDivider()
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "Custom timer presets",
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                                OutlinedButton(
-                                    onClick = {
-                                        editingCustomPreset = null
-                                        showCreateCustomPresetDialog = true
-                                    },
-                                    shape = ShotBinTokens.ControlShape,
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                    modifier = Modifier
-                                        .heightIn(min = 40.dp)
-                                        .testTag("settings_add_custom_preset")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Add,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Add preset")
-                                }
-                            }
-
-                            if (preferences.customTimerPresets.isEmpty()) {
-                                Text(
-                                    text = "No custom presets yet. Create reusable timers for quick cleanup.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            } else {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    preferences.customTimerPresets.forEach { customPreset ->
-                                        val isSelected = selectedPreset?.id == customPreset.id
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .clickable { onSelectTimerPreset(customPreset) }
-                                                .padding(vertical = 4.dp)
-                                                .testTag("settings_custom_preset_${customPreset.id}"),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.weight(1f),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                RadioButton(
-                                                    selected = isSelected,
-                                                    onClick = { onSelectTimerPreset(customPreset) }
-                                                )
-                                                Column {
-                                                    Text(
-                                                        text = customPreset.name,
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                    Text(
-                                                        text = customPreset.shortLabel,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                            }
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                IconButton(
-                                                    onClick = {
-                                                        editingCustomPreset = customPreset
-                                                        showCreateCustomPresetDialog = true
-                                                    },
-                                                    modifier = Modifier.testTag("settings_edit_custom_preset_${customPreset.id}")
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.Edit,
-                                                        contentDescription = "Edit ${customPreset.name}"
-                                                    )
-                                                }
-                                                IconButton(
-                                                    onClick = { onDeleteCustomTimerPreset(customPreset.id) },
-                                                    modifier = Modifier.testTag("settings_delete_custom_preset_${customPreset.id}")
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.DeleteOutline,
-                                                        contentDescription = "Delete ${customPreset.name}"
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
                             }
 
                             Text(
@@ -1147,8 +1131,9 @@ fun SettingsScreen(
     if (showDefaultTimerSheet) {
         TimerPickerBottomSheet(
             title = "Global default timer",
-            subtitle = "Used whenever you pick the quick default expiry.",
+            subtitle = "Used whenever you swipe down on a screenshot.",
             initialDurationMillis = preferences.defaultTimerMillis,
+            activeCombination = preferences.activeTimerCombination,
             onDismiss = { showDefaultTimerSheet = false },
             onConfirmDuration = { millis, _ ->
                 onSetDefaultTimer(millis)
@@ -1165,8 +1150,8 @@ fun SettingsScreen(
                 showCreateCustomPresetDialog = false
                 editingCustomPreset = null
             },
-            onSave = { name, durationMillis ->
-                onSaveCustomTimerPreset(editingCustomPreset?.id, name, durationMillis)
+            onSave = { name, t1, t2, t3 ->
+                onSaveCustomTimerPreset(editingCustomPreset?.id, name, t1, t2, t3)
                 showCreateCustomPresetDialog = false
                 editingCustomPreset = null
             }
@@ -1267,22 +1252,27 @@ private fun DetectionDiagnosticsDialog(
 
 @Composable
 private fun CustomTimerPresetDialog(
-    initialPreset: TimerPresets.TimerPresetItem?,
-    existingCustomPresets: List<TimerPresets.TimerPresetItem>,
+    initialPreset: TimerPresets.TimerCombinationPreset?,
+    existingCustomPresets: List<TimerPresets.TimerCombinationPreset>,
     onDismiss: () -> Unit,
-    onSave: (name: String, durationMillis: Long) -> Unit
+    onSave: (name: String, timer1Millis: Long, timer2Millis: Long, timer3Millis: Long) -> Unit
 ) {
-    val initialTotalMin = ((initialPreset?.durationMillis ?: TimerPresets.ONE_HOUR_MILLIS) /
-        TimerPresets.MIN_DURATION_MILLIS).coerceAtLeast(1L)
     var nameDraft by remember(initialPreset?.id) { mutableStateOf(initialPreset?.name ?: "") }
-    var days by remember(initialPreset?.id) { mutableIntStateOf((initialTotalMin / (60L * 24L)).toInt()) }
-    var hours by remember(initialPreset?.id) { mutableIntStateOf(((initialTotalMin % (60L * 24L)) / 60L).toInt()) }
-    var minutes by remember(initialPreset?.id) { mutableIntStateOf((initialTotalMin % 60L).toInt()) }
+    var t1Millis by remember(initialPreset?.id) {
+        mutableStateOf(initialPreset?.timer1Millis ?: TimerPresets.ONE_HOUR_MILLIS)
+    }
+    var t2Millis by remember(initialPreset?.id) {
+        mutableStateOf(initialPreset?.timer2Millis ?: TimerPresets.TWENTY_FOUR_HOURS_MILLIS)
+    }
+    var t3Millis by remember(initialPreset?.id) {
+        mutableStateOf(initialPreset?.timer3Millis ?: TimerPresets.SEVEN_DAYS_MILLIS)
+    }
 
-    val durationMillis = ((days * 24L + hours) * 60L + minutes) * TimerPresets.MIN_DURATION_MILLIS
-    val validation = TimerPresets.validateCustomPreset(
+    val validation = TimerPresets.validateCustomCombination(
         name = nameDraft,
-        durationMillis = durationMillis,
+        timer1Millis = t1Millis,
+        timer2Millis = t2Millis,
+        timer3Millis = t3Millis,
         existingCustomPresets = existingCustomPresets,
         editingId = initialPreset?.id
     )
@@ -1290,51 +1280,27 @@ private fun CustomTimerPresetDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(if (initialPreset == null) "New custom preset" else "Edit custom preset")
+            Text(if (initialPreset == null) "New 3-timer preset" else "Edit 3-timer preset")
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedTextField(
                     value = nameDraft,
                     onValueChange = { if (it.length <= TimerPresets.MAX_PRESET_NAME_LENGTH + 4) nameDraft = it },
                     label = { Text("Preset name") },
                     singleLine = true,
-                    placeholder = { Text("e.g. Work review") },
+                    placeholder = { Text("e.g. Work Sprint") },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("custom_preset_name_input")
                 )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PresetUnitStepper(
-                        label = "Days",
-                        value = days,
-                        onDecrement = { if (days > 0) days-- },
-                        onIncrement = { if (days < TimerPresets.MAX_CUSTOM_DAYS) days++ }
-                    )
-                    PresetUnitStepper(
-                        label = "Hours",
-                        value = hours,
-                        onDecrement = { if (hours > 0) hours-- },
-                        onIncrement = { if (hours < TimerPresets.MAX_CUSTOM_HOURS) hours++ }
-                    )
-                    PresetUnitStepper(
-                        label = "Mins",
-                        value = minutes,
-                        onDecrement = { if (minutes > 0) minutes-- },
-                        onIncrement = { if (minutes < 59) minutes++ }
-                    )
-                }
-                if (durationMillis >= TimerPresets.MIN_DURATION_MILLIS) {
-                    Text(
-                        text = "Duration: ${TimerPresets.formatDuration(durationMillis)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
+                DurationSlotEditor(label = "Timer 1", durationMillis = t1Millis, onChanged = { t1Millis = it })
+                DurationSlotEditor(label = "Timer 2", durationMillis = t2Millis, onChanged = { t2Millis = it })
+                DurationSlotEditor(label = "Timer 3", durationMillis = t3Millis, onChanged = { t3Millis = it })
+
                 if (validation is TimerPresets.CustomValidationResult.Invalid && nameDraft.isNotEmpty()) {
                     Text(
                         text = validation.reason,
@@ -1349,7 +1315,12 @@ private fun CustomTimerPresetDialog(
             Button(
                 onClick = {
                     if (validation is TimerPresets.CustomValidationResult.Valid) {
-                        onSave(validation.normalizedName, validation.durationMillis)
+                        onSave(
+                            validation.normalizedName,
+                            validation.timer1Millis,
+                            validation.timer2Millis,
+                            validation.timer3Millis
+                        )
                     }
                 },
                 enabled = validation is TimerPresets.CustomValidationResult.Valid,
@@ -1364,6 +1335,58 @@ private fun CustomTimerPresetDialog(
             }
         }
     )
+}
+
+@Composable
+private fun DurationSlotEditor(
+    label: String,
+    durationMillis: Long,
+    onChanged: (Long) -> Unit
+) {
+    val totalMin = (durationMillis / TimerPresets.MIN_DURATION_MILLIS).coerceAtLeast(1L)
+    var days by remember(durationMillis) { mutableIntStateOf((totalMin / (60L * 24L)).toInt()) }
+    var hours by remember(durationMillis) { mutableIntStateOf(((totalMin % (60L * 24L)) / 60L).toInt()) }
+    var minutes by remember(durationMillis) { mutableIntStateOf((totalMin % 60L).toInt()) }
+
+    fun emitUpdated(d: Int, h: Int, m: Int) {
+        days = d
+        hours = h
+        minutes = m
+        val millis = ((d * 24L + h) * 60L + m) * TimerPresets.MIN_DURATION_MILLIS
+        onChanged(millis.coerceAtLeast(TimerPresets.MIN_DURATION_MILLIS))
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = "$label · ${TimerPresets.formatDuration(durationMillis)}",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.primary
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            PresetUnitStepper(
+                label = "Days",
+                value = days,
+                onDecrement = { if (days > 0) emitUpdated(days - 1, hours, minutes) },
+                onIncrement = { if (days < TimerPresets.MAX_CUSTOM_DAYS) emitUpdated(days + 1, hours, minutes) }
+            )
+            PresetUnitStepper(
+                label = "Hours",
+                value = hours,
+                onDecrement = { if (hours > 0) emitUpdated(days, hours - 1, minutes) },
+                onIncrement = { if (hours < TimerPresets.MAX_CUSTOM_HOURS) emitUpdated(days, hours + 1, minutes) }
+            )
+            PresetUnitStepper(
+                label = "Mins",
+                value = minutes,
+                onDecrement = { if (minutes > 0 && (days > 0 || hours > 0 || minutes > 1)) emitUpdated(days, hours, minutes - 1) },
+                onIncrement = { if (minutes < 59) emitUpdated(days, hours, minutes + 1) }
+            )
+        }
+    }
 }
 
 @Composable

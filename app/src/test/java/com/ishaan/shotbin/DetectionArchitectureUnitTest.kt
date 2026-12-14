@@ -109,13 +109,15 @@ class DetectionArchitectureUnitTest {
                 queueTotal = 2,
                 defaultTimerMillis = 3L * 3_600_000L,
                 correlationId = "c1",
-                selectedPresetName = "3 hours"
+                timerChoicesMillis = listOf(6L * 3_600_000L, 42L * 3_600_000L, 15L * 86_400_000L),
+                selectedPresetName = "Preset 2"
             )
         )
         assertNotNull(delivery.foregroundPopupState.value)
         assertEquals(501L, delivery.foregroundPopupState.value?.entity?.mediaStoreId)
         assertEquals(3L * 3_600_000L, delivery.foregroundPopupState.value?.defaultTimerMillis)
-        assertEquals("3 hours", delivery.foregroundPopupState.value?.selectedPresetName)
+        assertEquals(listOf(6L * 3_600_000L, 42L * 3_600_000L, 15L * 86_400_000L), delivery.foregroundPopupState.value?.timerChoicesMillis)
+        assertEquals("Preset 2", delivery.foregroundPopupState.value?.selectedPresetName)
 
         delivery.setForegroundResumed(false)
         assertNull(delivery.foregroundPopupState.value)
