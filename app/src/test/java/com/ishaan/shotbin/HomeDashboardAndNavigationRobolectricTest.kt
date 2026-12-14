@@ -358,4 +358,63 @@ class HomeDashboardAndNavigationRobolectricTest {
         composeRule.onNodeWithTag("settings_manage_sources_button").performScrollTo().performClick()
         assertTrue(openedSources)
     }
+
+    @Test
+    fun `action guide info card renders consistently across Inbox, Saved, and Trash`() {
+        var dismissed = mutableStateOf(false)
+        var tab = mutableStateOf(HomeTab.PENDING)
+
+        composeRule.setContent {
+            ShotBinTheme(themeMode = ThemeMode.LIGHT, useDynamicColor = false) {
+                com.ishaan.shotbin.ui.screens.HomeScreen(
+                    uiState = ShotBinUiState(
+                        activeTab = tab.value,
+                        preferences = UserPreferences(inboxGuideDismissed = dismissed.value),
+                        preferencesLoaded = true
+                    ),
+                    snackbarHostState = androidx.compose.material3.SnackbarHostState(),
+                    onSelectTab = { tab.value = it },
+                    onSelectViewMode = {},
+                    onOpenSettings = {},
+                    onScanNow = {},
+                    onImportPhotoPicker = {},
+                    onRequestMediaPermission = {},
+                    onRequestNotificationPermission = {},
+                    onCardClick = {},
+                    onCardLongClick = {},
+                    onCardSwipe = { _, _ -> },
+                    onKeepSingle = {},
+                    onSetTimerSingle = {},
+                    onStageDeleteSingle = {},
+                    onRestoreSingle = {},
+                    onMoveSingleToAndroidTrash = {},
+                    onPermanentDeleteSingle = {},
+                    onUndoTrash = {},
+                    onSelectAll = {},
+                    onClearSelection = {},
+                    onBulkKeep = {},
+                    onBulkSetTimer = {},
+                    onBulkStageDelete = {},
+                    onBulkRestoreDeleted = {},
+                    onBulkMoveDeletedToAndroidTrash = {},
+                    onBulkPermanentDelete = {},
+                    onTestPopup = {},
+                    onDismissInboxGuide = { dismissed.value = true }
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("inbox_action_guide_card").assertIsDisplayed()
+        tab.value = HomeTab.KEPT
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inbox_action_guide_card").assertIsDisplayed()
+        tab.value = HomeTab.DELETED
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inbox_action_guide_card").assertIsDisplayed()
+
+        composeRule.onNodeWithTag("inbox_guide_dismiss_button").performClick()
+        composeRule.waitForIdle()
+        assertTrue(dismissed.value)
+        composeRule.onNodeWithTag("inbox_action_guide_card").assertDoesNotExist()
+    }
 }

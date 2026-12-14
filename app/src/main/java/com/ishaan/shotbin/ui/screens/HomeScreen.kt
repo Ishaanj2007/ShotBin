@@ -117,11 +117,13 @@ import com.ishaan.shotbin.ui.HomeTab
 import com.ishaan.shotbin.ui.InboxFilter
 import com.ishaan.shotbin.ui.ShotBinUiState
 import com.ishaan.shotbin.ui.TrashFilter
+import com.ishaan.shotbin.ui.components.ActionGuideInfoCard
 import com.ishaan.shotbin.ui.components.BulkDeletedActionBar
 import com.ishaan.shotbin.ui.components.BulkMediaActionBar
 import com.ishaan.shotbin.ui.components.DeletedQueueBanner
 import com.ishaan.shotbin.ui.components.DeletedSwipeDeckCard
 import com.ishaan.shotbin.ui.components.DeletedSwipeExitingCard
+import com.ishaan.shotbin.ui.components.GuideItemRow
 import com.ishaan.shotbin.ui.components.MediaActionBar
 import com.ishaan.shotbin.ui.components.MediaEmptyTabState
 import com.ishaan.shotbin.ui.components.MediaGridItem
@@ -578,13 +580,12 @@ fun HomeScreen(
                         }
 
                         AnimatedVisibility(
-                            visible = uiState.activeTab == HomeTab.PENDING &&
-                                uiState.preferences.viewMode == ViewMode.SWIPE &&
+                            visible = uiState.preferences.viewMode == ViewMode.SWIPE &&
                                 screenMaxHeight >= 600.dp &&
                                 !uiState.isSelectionMode &&
                                 !uiState.preferences.inboxGuideDismissed
                         ) {
-                            InboxActionGuideCard(
+                            ActionGuideInfoCard(
                                 onDismiss = onDismissInboxGuide,
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                             )
@@ -933,87 +934,6 @@ private fun TrashFilterBar(
 }
 
 @Composable
-private fun InboxActionGuideCard(
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("inbox_action_guide_card"),
-        shape = ShotBinTokens.CompactCardShape,
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "How Inbox actions work",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                TextButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.testTag("inbox_guide_dismiss_button")
-                ) {
-                    Text("Got it")
-                }
-            }
-            GuideItemRow(
-                icon = Icons.Rounded.DeleteOutline,
-                action = "Delete",
-                detail = "Delete moves this screenshot into ShotBin's Deleted section. It stays recoverable during ShotBin's safety period."
-            )
-            GuideItemRow(
-                icon = Icons.Rounded.Schedule,
-                action = "Timer",
-                detail = "Schedules cleanup for later"
-            )
-            GuideItemRow(
-                icon = Icons.Rounded.Bookmark,
-                action = "Keep",
-                detail = "Saves on your device and protects from cleanup"
-            )
-        }
-    }
-}
-
-@Composable
-private fun GuideItemRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    action: String,
-    detail: String
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.padding(end = 6.dp)
-    ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(16.dp)
-        )
-        Text(
-            text = if (detail.startsWith(action)) detail else "$action — $detail",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 4,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
 private fun InboxHelpDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1333,12 +1253,11 @@ private fun MediaListContent(
             }
         }
 
-        if (uiState.activeTab == HomeTab.PENDING &&
-            !uiState.isSelectionMode &&
+        if (!uiState.isSelectionMode &&
             !uiState.preferences.inboxGuideDismissed
         ) {
             item(key = "inbox_action_guide_card") {
-                InboxActionGuideCard(onDismiss = onDismissInboxGuide)
+                ActionGuideInfoCard(onDismiss = onDismissInboxGuide)
             }
         }
 
@@ -1476,12 +1395,11 @@ private fun MediaGridContent(
             }
         }
 
-        if (uiState.activeTab == HomeTab.PENDING &&
-            !uiState.isSelectionMode &&
+        if (!uiState.isSelectionMode &&
             !uiState.preferences.inboxGuideDismissed
         ) {
             item(span = { GridItemSpan(columns) }, key = "grid_inbox_action_guide") {
-                InboxActionGuideCard(
+                ActionGuideInfoCard(
                     onDismiss = onDismissInboxGuide,
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
                 )
