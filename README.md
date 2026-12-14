@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" alt="ShotBin Logo" width="128" height="128" />
+  <img src="assets/ShotBin_logo.webp" alt="ShotBin Logo" width="128" height="128" />
 </p>
 
 <h1 align="center">ShotBin</h1>
