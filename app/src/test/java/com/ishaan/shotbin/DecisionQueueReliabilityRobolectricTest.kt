@@ -792,4 +792,19 @@ class DecisionQueueReliabilityRobolectricTest {
         val emitted = dao.observePending().first()
         assertEquals(listOf(941L, 940L), emitted.map { it.mediaStoreId })
     }
+
+    @Test
+    fun `observeActiveSourceCounts includes Kept and Trash while observePending shows only Inbox items`() = runTest {
+        val dao = db.screenshotDao()
+        lifecycleEngine.onNewScreenshotDetected(candidate(950L, 0L), queueForDecisionPopup = false)
+        lifecycleEngine.onNewScreenshotDetected(candidate(951L, 100L), queueForDecisionPopup = false)
+        lifecycleEngine.onNewScreenshotDetected(candidate(952L, 200L), queueForDecisionPopup = false)
+        lifecycleEngine.markKept(951L)
+        lifecycleEngine.moveToInAppTrash(952L)
+
+        val inbox = dao.observePending().first()
+        val totalTracked = dao.observeActiveSourceCounts().first().sumOf { it.itemCount }
+        assertEquals(listOf(950L), inbox.map { it.mediaStoreId })
+        assertEquals(3, totalTracked)
+    }
 }

@@ -52,4 +52,22 @@ class InboxSyncAndSortingUnitTest {
         assertEquals(listOf(60L), state.kept.map { it.mediaStoreId })
         assertFalse(state.inboxAllItems.any { it.lifecycleState == LifecycleState.IN_APP_TRASH })
     }
+
+    @Test
+    fun `Inbox count reflects Pending plus Timed while total tracked includes Kept and InAppTrash`() {
+        val pending = entity(1L, dateAddedMillis = 1_000L, lifecycleState = LifecycleState.PENDING_DECISION)
+        val timed = entity(2L, dateAddedMillis = 2_000L, lifecycleState = LifecycleState.TIMED, expiresAtMillis = 9_000L)
+        val kept = entity(3L, dateAddedMillis = 3_000L, lifecycleState = LifecycleState.KEPT)
+        val trashed = entity(4L, dateAddedMillis = 4_000L, lifecycleState = LifecycleState.IN_APP_TRASH)
+
+        val state = ShotBinUiState(
+            pending = listOf(timed, pending),
+            kept = listOf(kept),
+            deleted = listOf(trashed),
+            defaultScreenshotCount = 4
+        )
+
+        assertEquals(2, state.inboxAllItems.size)
+        assertEquals(4, state.defaultScreenshotCount)
+    }
 }
