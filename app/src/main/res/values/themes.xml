@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.ShotBin" parent="android:Theme.DeviceDefault.NoActionBar" />
+    <style name="Theme.ShotBin" parent="android:Theme.DeviceDefault.NoActionBar">
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground_inset</item>
+    </style>
 </resources>
