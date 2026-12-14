@@ -248,4 +248,20 @@ class ThemeSystemTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun `preferencesFlow falls back safely to default theme when DataStore read throws IOException`() = runBlocking {
+        val failingDataStore = object : androidx.datastore.core.DataStore<androidx.datastore.preferences.core.Preferences> {
+            override val data: kotlinx.coroutines.flow.Flow<androidx.datastore.preferences.core.Preferences> =
+                kotlinx.coroutines.flow.flow { throw java.io.IOException("Simulated disk error") }
+
+            override suspend fun updateData(
+                transform: suspend (t: androidx.datastore.preferences.core.Preferences) -> androidx.datastore.preferences.core.Preferences
+            ): androidx.datastore.preferences.core.Preferences = androidx.datastore.preferences.core.emptyPreferences()
+        }
+        val repository = PreferencesRepository(failingDataStore)
+        val resolved = repository.preferencesFlow.first()
+        assertEquals(ThemePreset.LAVENDER_PULSE, resolved.themePreset)
+        assertEquals(ThemeMode.SYSTEM, resolved.themeMode)
+    }
 }

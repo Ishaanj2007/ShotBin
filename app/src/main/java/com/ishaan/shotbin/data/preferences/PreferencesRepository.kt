@@ -16,7 +16,9 @@ import com.ishaan.shotbin.domain.DetectionWatermarkState
 import com.ishaan.shotbin.domain.FolderMatcher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
+import java.io.IOException
 
 private val Context.shotBinDataStore: DataStore<Preferences> by preferencesDataStore(
     name = "shotbin_preferences"
@@ -221,7 +223,15 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) {
         val INBOX_GUIDE_DISMISSED = booleanPreferencesKey("inbox_guide_dismissed")
     }
 
-    val preferencesFlow: Flow<UserPreferences> = dataStore.data.map { prefs ->
+    val preferencesFlow: Flow<UserPreferences> = dataStore.data
+        .catch { err ->
+            if (err is IOException) {
+                emit(androidx.datastore.preferences.core.emptyPreferences())
+            } else {
+                throw err
+            }
+        }
+        .map { prefs ->
         val resolvedPreset = resolveStoredThemePreset(
             rawPreset = prefs[Keys.THEME_PRESET],
             legacyDynamicFlag = prefs[Keys.USE_DYNAMIC_COLOR]

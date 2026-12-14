@@ -82,6 +82,22 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         handleDeepLinkIntent(intent)
 
+        // Hold first draw on the system splash screen until DataStore theme preferences resolve,
+        // preventing any flash of the fallback theme before the user's saved theme is applied.
+        val contentView = findViewById<android.view.View>(android.R.id.content)
+        contentView.viewTreeObserver.addOnPreDrawListener(
+            object : android.view.ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    return if (viewModel.uiState.value.preferencesLoaded) {
+                        contentView.viewTreeObserver.removeOnPreDrawListener(this)
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
+        )
+
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val shouldOpenWorkspace by pendingWorkspaceDeepLink.collectAsStateWithLifecycle()
@@ -226,6 +242,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            if (!uiState.preferencesLoaded) {
+                return@setContent
+            }
+
             val isDarkTheme = resolveIsDarkTheme(uiState.preferences.themeMode)
             DisposableEffect(isDarkTheme) {
                 enableEdgeToEdge(
@@ -247,18 +267,13 @@ class MainActivity : ComponentActivity() {
                 themePreset = uiState.preferences.themePreset,
                 themeMode = uiState.preferences.themeMode
             ) {
-                if (!uiState.preferencesLoaded) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
+                val startDestination = if (uiState.preferences.onboardingCompleted) {
+                    ROUTE_HOME
                 } else {
-                    val startDestination = if (uiState.preferences.onboardingCompleted) {
-                        ROUTE_HOME
-                    } else {
-                        ROUTE_ONBOARDING
-                    }
+                    ROUTE_ONBOARDING
+                }
 
-                    NavHost(
+                NavHost(
                         navController = navController,
                         startDestination = startDestination,
                         enterTransition = {
@@ -584,7 +599,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-    }
 
     override fun onStart() {
         super.onStart()

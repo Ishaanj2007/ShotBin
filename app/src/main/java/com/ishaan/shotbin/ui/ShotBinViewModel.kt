@@ -52,8 +52,10 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -280,7 +282,6 @@ class ShotBinViewModel(
     private val timerPickerTargetIds = MutableStateFlow<List<Long>>(emptyList())
     private val timerPickerInitialMillis = MutableStateFlow(TimerPresets.TWENTY_FOUR_HOURS_MILLIS)
     private val undoTrashState = MutableStateFlow<UndoTrashState?>(null)
-    private val preferencesLoaded = MutableStateFlow(false)
     private val swipeConfirmation = MutableStateFlow<SwipeConfirmationFeedback?>(null)
 
     // Session viewMode override guarantees immediate deterministic ViewMode.SWIPE on hero tap
@@ -322,19 +323,20 @@ class ShotBinViewModel(
     private val timerOperationInProgressIds = MutableStateFlow<Set<Long>>(emptySet())
     private var lastObservedMediaAccess: MediaAccessLevel? = null
 
-    private val prefsFlow: StateFlow<UserPreferences> = container.preferencesRepository.preferencesFlow
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.Eagerly,
-            initialValue = UserPreferences()
-        )
+    private val loadedPrefsState: StateFlow<Pair<UserPreferences, Boolean>> =
+        container.preferencesRepository.preferencesFlow
+            .map { it to true }
+            .catch { emit(UserPreferences() to true) }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                initialValue = UserPreferences() to false
+            )
+
+    private val prefsFlow: Flow<UserPreferences> = loadedPrefsState.map { it.first }
+    private val preferencesLoaded: Flow<Boolean> = loadedPrefsState.map { it.second }
 
     init {
-        viewModelScope.launch {
-            container.preferencesRepository.preferencesFlow.collect {
-                preferencesLoaded.value = true
-            }
-        }
         viewModelScope.launch {
             container.updateRepository.storedStateFlow.collect { stored ->
                 val installed = BuildConfig.VERSION_NAME
