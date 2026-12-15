@@ -80,6 +80,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ishaan.shotbin.BuildConfig
@@ -1271,6 +1272,21 @@ private fun DetectionDiagnosticsDialog(
     )
 }
 
+private enum class DurationInputUnit(val label: String, val unitMillis: Long) {
+    MINUTES("Min", TimerPresets.MIN_DURATION_MILLIS),
+    HOURS("Hr", TimerPresets.ONE_HOUR_MILLIS),
+    DAYS("Day", TimerPresets.TWENTY_FOUR_HOURS_MILLIS)
+}
+
+private fun decomposeDuration(durationMillis: Long): Pair<Int, DurationInputUnit> {
+    val mins = (durationMillis / TimerPresets.MIN_DURATION_MILLIS).coerceAtLeast(1L)
+    return when {
+        mins >= 48L * 60L && mins % (60L * 24L) == 0L -> (mins / (60L * 24L)).toInt() to DurationInputUnit.DAYS
+        mins % 60L == 0L -> (mins / 60L).toInt() to DurationInputUnit.HOURS
+        else -> mins.toInt() to DurationInputUnit.MINUTES
+    }
+}
+
 @Composable
 private fun CustomTimerPresetDialog(
     initialPreset: TimerPresets.TimerCombinationPreset?,
@@ -1279,21 +1295,22 @@ private fun CustomTimerPresetDialog(
     onSave: (name: String, timer1Millis: Long, timer2Millis: Long, timer3Millis: Long) -> Unit
 ) {
     var nameDraft by remember(initialPreset?.id) { mutableStateOf(initialPreset?.name ?: "") }
-    var t1Millis by remember(initialPreset?.id) {
-        mutableStateOf(initialPreset?.timer1Millis ?: TimerPresets.ONE_HOUR_MILLIS)
+    var shortMillis by remember(initialPreset?.id) {
+        mutableStateOf(initialPreset?.timer1Millis ?: TimerPresets.FIFTEEN_MINUTES_MILLIS)
     }
-    var t2Millis by remember(initialPreset?.id) {
-        mutableStateOf(initialPreset?.timer2Millis ?: TimerPresets.TWENTY_FOUR_HOURS_MILLIS)
+    var mediumMillis by remember(initialPreset?.id) {
+        mutableStateOf(initialPreset?.timer2Millis ?: TimerPresets.ONE_HOUR_MILLIS)
     }
-    var t3Millis by remember(initialPreset?.id) {
-        mutableStateOf(initialPreset?.timer3Millis ?: TimerPresets.SEVEN_DAYS_MILLIS)
+    var longMillis by remember(initialPreset?.id) {
+        mutableStateOf(initialPreset?.timer3Millis ?: TimerPresets.TWENTY_FOUR_HOURS_MILLIS)
     }
 
+    val sortedDurations = listOf(shortMillis, mediumMillis, longMillis).sorted()
     val validation = TimerPresets.validateCustomCombination(
         name = nameDraft,
-        timer1Millis = t1Millis,
-        timer2Millis = t2Millis,
-        timer3Millis = t3Millis,
+        timer1Millis = sortedDurations[0],
+        timer2Millis = sortedDurations[1],
+        timer3Millis = sortedDurations[2],
         existingCustomPresets = existingCustomPresets,
         editingId = initialPreset?.id
     )
@@ -1301,7 +1318,7 @@ private fun CustomTimerPresetDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
-            Text(if (initialPreset == null) "New 3-timer preset" else "Edit 3-timer preset")
+            Text(if (initialPreset == null) "Create timer combination" else "Edit timer combination")
         },
         text = {
             Column(
@@ -1313,16 +1330,43 @@ private fun CustomTimerPresetDialog(
                     onValueChange = { if (it.length <= TimerPresets.MAX_PRESET_NAME_LENGTH + 4) nameDraft = it },
                     label = { Text("Preset name") },
                     singleLine = true,
-                    placeholder = { Text("e.g. Work Sprint") },
+                    placeholder = { Text("e.g. My Preset") },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("custom_preset_name_input")
                 )
-                DurationSlotEditor(label = "Timer 1", durationMillis = t1Millis, onChanged = { t1Millis = it })
-                DurationSlotEditor(label = "Timer 2", durationMillis = t2Millis, onChanged = { t2Millis = it })
-                DurationSlotEditor(label = "Timer 3", durationMillis = t3Millis, onChanged = { t3Millis = it })
+                DurationUnitInputRow(
+                    label = "Short duration",
+                    durationMillis = shortMillis,
+                    tagPrefix = "short",
+                    onChanged = { shortMillis = it }
+                )
+                DurationUnitInputRow(
+                    label = "Medium duration",
+                    durationMillis = mediumMillis,
+                    tagPrefix = "medium",
+                    onChanged = { mediumMillis = it }
+                )
+                DurationUnitInputRow(
+                    label = "Long duration",
+                    durationMillis = longMillis,
+                    tagPrefix = "long",
+                    onChanged = { longMillis = it }
+                )
 
-                if (validation is TimerPresets.CustomValidationResult.Invalid && nameDraft.isNotEmpty()) {
+                val previewDurations = sortedDurations.joinToString(" · ") {
+                    if (it >= TimerPresets.MIN_DURATION_MILLIS) TimerPresets.formatDuration(it) else "—"
+                }
+                Text(
+                    text = "${nameDraft.trim().ifBlank { "Preview" }}: $previewDurations",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.testTag("custom_preset_preview")
+                )
+
+                if (validation is TimerPresets.CustomValidationResult.Invalid &&
+                    (nameDraft.isNotEmpty() || sortedDurations.distinct().size < 3 || sortedDurations.any { it <= 0L })
+                ) {
                     Text(
                         text = validation.reason,
                         style = MaterialTheme.typography.bodySmall,
@@ -1359,73 +1403,51 @@ private fun CustomTimerPresetDialog(
 }
 
 @Composable
-private fun DurationSlotEditor(
+private fun DurationUnitInputRow(
     label: String,
     durationMillis: Long,
+    tagPrefix: String,
     onChanged: (Long) -> Unit
 ) {
-    val totalMin = (durationMillis / TimerPresets.MIN_DURATION_MILLIS).coerceAtLeast(1L)
-    var days by remember(durationMillis) { mutableIntStateOf((totalMin / (60L * 24L)).toInt()) }
-    var hours by remember(durationMillis) { mutableIntStateOf(((totalMin % (60L * 24L)) / 60L).toInt()) }
-    var minutes by remember(durationMillis) { mutableIntStateOf((totalMin % 60L).toInt()) }
+    val (initialVal, initialUnit) = remember(durationMillis) { decomposeDuration(durationMillis) }
+    var amountText by remember(tagPrefix) { mutableStateOf(initialVal.toString()) }
+    var unit by remember(tagPrefix) { mutableStateOf(initialUnit) }
 
-    fun emitUpdated(d: Int, h: Int, m: Int) {
-        days = d
-        hours = h
-        minutes = m
-        val millis = ((d * 24L + h) * 60L + m) * TimerPresets.MIN_DURATION_MILLIS
-        onChanged(millis.coerceAtLeast(TimerPresets.MIN_DURATION_MILLIS))
+    fun propagate(rawText: String, nextUnit: DurationInputUnit) {
+        val digitsOnly = rawText.filter { it.isDigit() }.take(4)
+        amountText = digitsOnly
+        unit = nextUnit
+        val parsed = digitsOnly.toLongOrNull() ?: 0L
+        onChanged(parsed * nextUnit.unitMillis)
     }
 
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
-            text = "$label · ${TimerPresets.formatDuration(durationMillis)}",
+            text = label,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            PresetUnitStepper(
-                label = "Days",
-                value = days,
-                onDecrement = { if (days > 0) emitUpdated(days - 1, hours, minutes) },
-                onIncrement = { if (days < TimerPresets.MAX_CUSTOM_DAYS) emitUpdated(days + 1, hours, minutes) }
+            OutlinedTextField(
+                value = amountText,
+                onValueChange = { propagate(it, unit) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                modifier = Modifier
+                    .width(84.dp)
+                    .testTag("custom_preset_${tagPrefix}_value")
             )
-            PresetUnitStepper(
-                label = "Hours",
-                value = hours,
-                onDecrement = { if (hours > 0) emitUpdated(days, hours - 1, minutes) },
-                onIncrement = { if (hours < TimerPresets.MAX_CUSTOM_HOURS) emitUpdated(days, hours + 1, minutes) }
-            )
-            PresetUnitStepper(
-                label = "Mins",
-                value = minutes,
-                onDecrement = { if (minutes > 0 && (days > 0 || hours > 0 || minutes > 1)) emitUpdated(days, hours, minutes - 1) },
-                onIncrement = { if (minutes < 59) emitUpdated(days, hours, minutes + 1) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun PresetUnitStepper(
-    label: String,
-    value: Int,
-    onDecrement: () -> Unit,
-    onIncrement: () -> Unit
-) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(text = label, style = MaterialTheme.typography.labelSmall)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onDecrement) {
-                Text("−", style = MaterialTheme.typography.titleMedium)
-            }
-            Text(text = value.toString(), style = TimerMonoStyle)
-            IconButton(onClick = onIncrement) {
-                Text("+", style = MaterialTheme.typography.titleMedium)
+            DurationInputUnit.entries.forEach { option ->
+                FilterChip(
+                    selected = unit == option,
+                    onClick = { propagate(amountText, option) },
+                    label = { Text(option.label, maxLines = 1) },
+                    modifier = Modifier.testTag("custom_preset_${tagPrefix}_unit_${option.name.lowercase()}")
+                )
             }
         }
     }
