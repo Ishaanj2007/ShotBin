@@ -72,7 +72,8 @@ enum class DetectionEventType(val label: String) {
     CUSTOM_PATH_DUPLICATE("Custom path duplicate"),
     CUSTOM_PATH_SCAN_COMPLETED("Custom path scanned"),
     PERMISSION_CHANGED("Permission changed"),
-    INBOX_SYNC_UPDATED("Inbox sync updated")
+    INBOX_SYNC_UPDATED("Inbox sync updated"),
+    INGESTION_SNAPSHOT("Ingestion snapshot")
 }
 
 @Immutable

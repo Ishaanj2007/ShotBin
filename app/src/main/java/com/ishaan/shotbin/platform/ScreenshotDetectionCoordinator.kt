@@ -199,6 +199,11 @@ class ScreenshotDetectionCoordinator(
                                     detail = "Tracked live screenshot id=${candidate.mediaStoreId} (path=item_fast_path, eligible=${eligibility.eligibleForPopup}, reason=${eligibility.reason}, concurrentFullReconcile=$concurrentFull)",
                                     correlationId = correlationId
                                 )
+                                diagnostics.record(
+                                    type = DetectionEventType.INGESTION_SNAPSHOT,
+                                    detail = "id=${res.entity.mediaStoreId} source=${res.entity.sourceId} state=${res.entity.lifecycleState} dateAdded=${res.entity.dateAddedMillis} detectedAt=${res.entity.detectedAtMillis} inboxEligible=true transition=NEW_PENDING",
+                                    correlationId = correlationId
+                                )
                                 if (eligibility.eligibleForPopup) {
                                     newlyTrackedEligible.add(res.entity)
                                     eligibleCorrelationIds[res.entity.mediaStoreId] = correlationId
@@ -672,6 +677,11 @@ class ScreenshotDetectionCoordinator(
                     diagnostics.record(
                         type = DetectionEventType.NEW_RECORD_INSERTED,
                         detail = "Tracked screenshot id=${candidate.mediaStoreId} (eligible=${eligibility.eligibleForPopup}, reason=${eligibility.reason}, trigger=$trigger)",
+                        correlationId = itemCorrelationId ?: correlationId
+                    )
+                    diagnostics.record(
+                        type = DetectionEventType.INGESTION_SNAPSHOT,
+                        detail = "id=${res.entity.mediaStoreId} source=${res.entity.sourceId} state=${res.entity.lifecycleState} dateAdded=${res.entity.dateAddedMillis} detectedAt=${res.entity.detectedAtMillis} inboxEligible=true transition=RECONCILED_NEW",
                         correlationId = itemCorrelationId ?: correlationId
                     )
                     if (eligibility.eligibleForPopup) {

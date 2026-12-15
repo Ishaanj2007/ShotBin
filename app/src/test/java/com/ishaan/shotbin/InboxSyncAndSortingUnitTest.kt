@@ -70,4 +70,44 @@ class InboxSyncAndSortingUnitTest {
         assertEquals(2, state.inboxAllItems.size)
         assertEquals(4, state.defaultScreenshotCount)
     }
+
+    @Test
+    fun `normalizeMediaTimestampMillis handles seconds, millis, stale DATE_TAKEN, and missing metadata`() {
+        val now = 1_797_300_000_000L
+        val addedSec = now / 1_000L
+        val takenMs = addedSec * 1_000L + 450L
+
+        // Within 120s -> uses millisecond-accurate DATE_TAKEN
+        assertEquals(
+            takenMs,
+            com.ishaan.shotbin.platform.MediaStoreScanner.normalizeMediaTimestampMillis(
+                dateAddedRaw = addedSec,
+                dateTakenRaw = takenMs,
+                dateModifiedRaw = addedSec,
+                fallbackMillis = now
+            )
+        )
+
+        // Stale DATE_TAKEN (> 120s skew) -> falls back to DATE_ADDED in millis
+        assertEquals(
+            addedSec * 1_000L,
+            com.ishaan.shotbin.platform.MediaStoreScanner.normalizeMediaTimestampMillis(
+                dateAddedRaw = addedSec,
+                dateTakenRaw = takenMs - 500_000L,
+                dateModifiedRaw = addedSec,
+                fallbackMillis = now
+            )
+        )
+
+        // Missing metadata -> uses fallbackMillis
+        assertEquals(
+            now,
+            com.ishaan.shotbin.platform.MediaStoreScanner.normalizeMediaTimestampMillis(
+                dateAddedRaw = 0L,
+                dateTakenRaw = 0L,
+                dateModifiedRaw = 0L,
+                fallbackMillis = now
+            )
+        )
+    }
 }
