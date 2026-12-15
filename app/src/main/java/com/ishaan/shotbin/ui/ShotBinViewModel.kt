@@ -872,6 +872,16 @@ class ShotBinViewModel(
         }
     }
 
+    fun dismissSectionGuide(tab: HomeTab) {
+        viewModelScope.launch(Dispatchers.IO) {
+            when (tab) {
+                HomeTab.PENDING -> container.preferencesRepository.setInboxGuideDismissed(true)
+                HomeTab.KEPT -> container.preferencesRepository.setSavedGuideDismissed(true)
+                HomeTab.DELETED -> container.preferencesRepository.setTrashGuideDismissed(true)
+            }
+        }
+    }
+
     fun cancelTimer(mediaStoreId: Long) {
         viewModelScope.launch(Dispatchers.IO) {
             val updated = container.lifecycleEngine.cancelTimer(mediaStoreId)

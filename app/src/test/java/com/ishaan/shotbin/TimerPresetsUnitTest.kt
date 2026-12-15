@@ -178,4 +178,31 @@ class TimerPresetsUnitTest {
         assertTrue(afterDelete.customTimerPresets.isEmpty())
         assertEquals("everyday", afterDelete.selectedTimerPresetId)
     }
+
+    @Test
+    fun `guide card dismissal states migrate Inbox independently from Saved and Trash`() = runBlocking {
+        val state = MutableStateFlow(
+            preferencesOf(PreferencesRepository.Keys.INBOX_GUIDE_DISMISSED to true)
+        )
+        val dataStore = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = state
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+                val updated = transform(state.value)
+                state.value = updated
+                return updated
+            }
+        }
+        val repo = PreferencesRepository(dataStore)
+        val migrated = repo.preferencesFlow.first()
+        assertTrue(migrated.inboxGuideDismissed)
+        assertTrue(!migrated.savedGuideDismissed)
+        assertTrue(!migrated.trashGuideDismissed)
+
+        repo.setSavedGuideDismissed(true)
+        assertTrue(repo.preferencesFlow.first().savedGuideDismissed)
+        assertTrue(!repo.preferencesFlow.first().trashGuideDismissed)
+
+        repo.setTrashGuideDismissed(true)
+        assertTrue(repo.preferencesFlow.first().trashGuideDismissed)
+    }
 }

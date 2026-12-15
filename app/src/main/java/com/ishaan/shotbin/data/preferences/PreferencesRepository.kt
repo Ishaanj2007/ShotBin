@@ -349,7 +349,9 @@ data class UserPreferences(
     val baselineScanCompleted: Boolean = false,
     val lastSuccessfulScanMillis: Long = 0L,
     val highestKnownMediaStoreId: Long = 0L,
-    val inboxGuideDismissed: Boolean = false
+    val inboxGuideDismissed: Boolean = false,
+    val savedGuideDismissed: Boolean = false,
+    val trashGuideDismissed: Boolean = false
 ) {
     val activeTimerCombination: TimerPresets.TimerCombinationPreset
         get() = TimerPresets.resolveActiveCombination(selectedTimerPresetId, customTimerPresets)
@@ -393,6 +395,8 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) {
         val LAST_SUCCESSFUL_SCAN_MILLIS = longPreferencesKey("last_successful_scan_millis")
         val HIGHEST_KNOWN_MEDIA_STORE_ID = longPreferencesKey("highest_known_media_store_id")
         val INBOX_GUIDE_DISMISSED = booleanPreferencesKey("inbox_guide_dismissed")
+        val SAVED_GUIDE_DISMISSED = booleanPreferencesKey("saved_guide_dismissed")
+        val TRASH_GUIDE_DISMISSED = booleanPreferencesKey("trash_guide_dismissed")
     }
 
     val preferencesFlow: Flow<UserPreferences> = dataStore.data
@@ -445,7 +449,9 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) {
             baselineScanCompleted = prefs[Keys.BASELINE_SCAN_COMPLETED] ?: false,
             lastSuccessfulScanMillis = prefs[Keys.LAST_SUCCESSFUL_SCAN_MILLIS] ?: 0L,
             highestKnownMediaStoreId = prefs[Keys.HIGHEST_KNOWN_MEDIA_STORE_ID] ?: 0L,
-            inboxGuideDismissed = prefs[Keys.INBOX_GUIDE_DISMISSED] ?: false
+            inboxGuideDismissed = prefs[Keys.INBOX_GUIDE_DISMISSED] ?: false,
+            savedGuideDismissed = prefs[Keys.SAVED_GUIDE_DISMISSED] ?: false,
+            trashGuideDismissed = prefs[Keys.TRASH_GUIDE_DISMISSED] ?: false
         )
     }
 
@@ -706,6 +712,14 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setInboxGuideDismissed(dismissed: Boolean) {
         dataStore.edit { it[Keys.INBOX_GUIDE_DISMISSED] = dismissed }
+    }
+
+    suspend fun setSavedGuideDismissed(dismissed: Boolean) {
+        dataStore.edit { it[Keys.SAVED_GUIDE_DISMISSED] = dismissed }
+    }
+
+    suspend fun setTrashGuideDismissed(dismissed: Boolean) {
+        dataStore.edit { it[Keys.TRASH_GUIDE_DISMISSED] = dismissed }
     }
 
     companion object {

@@ -360,8 +360,10 @@ class HomeDashboardAndNavigationRobolectricTest {
     }
 
     @Test
-    fun `action guide info card renders consistently across Inbox, Saved, and Trash`() {
-        var dismissed = mutableStateOf(false)
+    fun `action guide info card renders and dismisses independently across Inbox, Saved, and Trash`() {
+        var inboxDismissed = mutableStateOf(false)
+        var savedDismissed = mutableStateOf(false)
+        var trashDismissed = mutableStateOf(false)
         var tab = mutableStateOf(HomeTab.PENDING)
 
         composeRule.setContent {
@@ -369,7 +371,11 @@ class HomeDashboardAndNavigationRobolectricTest {
                 com.ishaan.shotbin.ui.screens.HomeScreen(
                     uiState = ShotBinUiState(
                         activeTab = tab.value,
-                        preferences = UserPreferences(inboxGuideDismissed = dismissed.value),
+                        preferences = UserPreferences(
+                            inboxGuideDismissed = inboxDismissed.value,
+                            savedGuideDismissed = savedDismissed.value,
+                            trashGuideDismissed = trashDismissed.value
+                        ),
                         preferencesLoaded = true
                     ),
                     snackbarHostState = androidx.compose.material3.SnackbarHostState(),
@@ -399,28 +405,35 @@ class HomeDashboardAndNavigationRobolectricTest {
                     onBulkMoveDeletedToAndroidTrash = {},
                     onBulkPermanentDelete = {},
                     onTestPopup = {},
-                    onDismissInboxGuide = { dismissed.value = true }
+                    onDismissSectionGuide = { dismissedTab ->
+                        when (dismissedTab) {
+                            HomeTab.PENDING -> inboxDismissed.value = true
+                            HomeTab.KEPT -> savedDismissed.value = true
+                            HomeTab.DELETED -> trashDismissed.value = true
+                        }
+                    }
                 )
             }
         }
 
+        // Dismiss Inbox only -> Saved and Trash remain visible
         composeRule.onNodeWithTag("inbox_action_guide_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("workspace_header_back_arrow").assertIsDisplayed()
-        composeRule.onNodeWithTag("workspace_brand_home_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("inbox_guide_dismiss_button").performClick()
+        composeRule.waitForIdle()
+        assertTrue(inboxDismissed.value)
+        composeRule.onNodeWithTag("inbox_action_guide_card").assertDoesNotExist()
+
         tab.value = HomeTab.KEPT
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inbox_action_guide_card").assertIsDisplayed()
-        composeRule.onNodeWithTag("workspace_header_back_arrow").assertIsDisplayed()
-        composeRule.onNodeWithTag("workspace_brand_home_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("inbox_guide_dismiss_button").performClick()
+        composeRule.waitForIdle()
+        assertTrue(savedDismissed.value)
+
         tab.value = HomeTab.DELETED
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inbox_action_guide_card").assertIsDisplayed()
         composeRule.onNodeWithTag("workspace_header_back_arrow").assertIsDisplayed()
         composeRule.onNodeWithTag("workspace_brand_home_button").assertIsDisplayed()
-
-        composeRule.onNodeWithTag("inbox_guide_dismiss_button").performClick()
-        composeRule.waitForIdle()
-        assertTrue(dismissed.value)
-        composeRule.onNodeWithTag("inbox_action_guide_card").assertDoesNotExist()
     }
 }

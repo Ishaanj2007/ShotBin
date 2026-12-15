@@ -190,6 +190,7 @@ fun HomeScreen(
     onSelectInboxFilter: (InboxFilter) -> Unit = {},
     onSelectTrashFilter: (TrashFilter) -> Unit = {},
     onDismissInboxGuide: () -> Unit = {},
+    onDismissSectionGuide: (HomeTab) -> Unit = { if (it == HomeTab.PENDING) onDismissInboxGuide() },
     onCancelTimerSingle: (Long) -> Unit = {},
     onDismissUndoTrash: () -> Unit = {}
 ) {
@@ -581,14 +582,19 @@ fun HomeScreen(
                             )
                         }
 
+                        val isGuideVisible = when (uiState.activeTab) {
+                            HomeTab.PENDING -> !uiState.preferences.inboxGuideDismissed
+                            HomeTab.KEPT -> !uiState.preferences.savedGuideDismissed
+                            HomeTab.DELETED -> !uiState.preferences.trashGuideDismissed
+                        }
                         AnimatedVisibility(
                             visible = uiState.preferences.viewMode == ViewMode.SWIPE &&
                                 screenMaxHeight >= 600.dp &&
                                 !uiState.isSelectionMode &&
-                                !uiState.preferences.inboxGuideDismissed
+                                isGuideVisible
                         ) {
                             ActionGuideInfoCard(
-                                onDismiss = onDismissInboxGuide,
+                                onDismiss = { onDismissSectionGuide(uiState.activeTab) },
                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
                             )
                         }
@@ -1255,11 +1261,14 @@ private fun MediaListContent(
             }
         }
 
-        if (!uiState.isSelectionMode &&
-            !uiState.preferences.inboxGuideDismissed
-        ) {
+        val isListGuideVisible = when (uiState.activeTab) {
+            HomeTab.PENDING -> !uiState.preferences.inboxGuideDismissed
+            HomeTab.KEPT -> !uiState.preferences.savedGuideDismissed
+            HomeTab.DELETED -> !uiState.preferences.trashGuideDismissed
+        }
+        if (!uiState.isSelectionMode && isListGuideVisible) {
             item(key = "inbox_action_guide_card") {
-                ActionGuideInfoCard(onDismiss = onDismissInboxGuide)
+                ActionGuideInfoCard(onDismiss = { onDismissSectionGuide(uiState.activeTab) })
             }
         }
 
@@ -1397,12 +1406,15 @@ private fun MediaGridContent(
             }
         }
 
-        if (!uiState.isSelectionMode &&
-            !uiState.preferences.inboxGuideDismissed
-        ) {
+        val isGridGuideVisible = when (uiState.activeTab) {
+            HomeTab.PENDING -> !uiState.preferences.inboxGuideDismissed
+            HomeTab.KEPT -> !uiState.preferences.savedGuideDismissed
+            HomeTab.DELETED -> !uiState.preferences.trashGuideDismissed
+        }
+        if (!uiState.isSelectionMode && isGridGuideVisible) {
             item(span = { GridItemSpan(columns) }, key = "grid_inbox_action_guide") {
                 ActionGuideInfoCard(
-                    onDismiss = onDismissInboxGuide,
+                    onDismiss = { onDismissSectionGuide(uiState.activeTab) },
                     modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
                 )
             }

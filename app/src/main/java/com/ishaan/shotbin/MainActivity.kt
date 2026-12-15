@@ -363,6 +363,7 @@ class MainActivity : ComponentActivity() {
                                 onSelectInboxFilter = viewModel::selectInboxFilter,
                                 onSelectTrashFilter = viewModel::selectTrashFilter,
                                 onDismissInboxGuide = viewModel::dismissInboxGuide,
+                                onDismissSectionGuide = viewModel::dismissSectionGuide,
                                 onSelectViewMode = viewModel::setViewMode,
                                 onOpenSettings = {
                                     navController.navigate(ROUTE_SETTINGS) {
