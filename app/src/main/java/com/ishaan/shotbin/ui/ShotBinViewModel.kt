@@ -2,6 +2,7 @@ package com.ishaan.shotbin.ui
 
 import android.app.PendingIntent
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -42,6 +43,7 @@ import com.ishaan.shotbin.platform.MediaAccessLevel
 import com.ishaan.shotbin.platform.updates.ApkDownloadOutcome
 import com.ishaan.shotbin.platform.updates.ApkValidationResult
 import kotlinx.coroutines.CancellationException
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import java.io.File
@@ -510,7 +512,11 @@ class ShotBinViewModel(
             prefs.copy(viewMode = override)
         } ?: prefs
 
-        val allVisible = pending + deleted + kept
+        val allVisible = buildList {
+            addAll(pending)
+            addAll(deleted)
+            addAll(kept)
+        }
         val detailItem = interaction.detailItemId?.let { id ->
             allVisible.firstOrNull { it.mediaStoreId == id }
         }
@@ -744,6 +750,8 @@ class ShotBinViewModel(
                     discoveredCount = result.totalDiscoveredCount,
                     hasAccess = result.hasAccess
                 )
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _effects.emit(
                     ShotBinEffect.ShowMessage(
@@ -769,6 +777,8 @@ class ShotBinViewModel(
                         ShotBinEffect.ShowMessage("Folder permission could not be persisted")
                     )
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _effects.emit(
                     ShotBinEffect.ShowMessage(
@@ -946,6 +956,8 @@ class ShotBinViewModel(
             isScanning.value = true
             try {
                 container.reconcileAll(ReconciliationTrigger.MANUAL_SCAN)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _effects.emit(
                     ShotBinEffect.ShowMessage(e.localizedMessage ?: "Failed to scan device media")
@@ -1118,7 +1130,7 @@ class ShotBinViewModel(
         val id = System.nanoTime()
         swipeConfirmation.value = SwipeConfirmationFeedback(id = id, message = message)
         swipeFeedbackJob = viewModelScope.launch {
-            delay(2_200L)
+            delay(2_200.milliseconds)
             if (swipeConfirmation.value?.id == id) {
                 swipeConfirmation.value = null
             }
@@ -1276,7 +1288,7 @@ class ShotBinViewModel(
                 if (androidTrashItems.isNotEmpty()) {
                     val trashIds = androidTrashItems.map { it.mediaStoreId }
                     val trashIdSet = trashIds.toSet()
-                    val uris = androidTrashItems.map { Uri.parse(it.contentUri) }
+                    val uris = androidTrashItems.map { it.contentUri.toUri() }
                     val pendingIntent = container.deletionCoordinator.createUntrashRequest(uris)
                     if (pendingIntent != null) {
                         val req = PendingDeletionApproval(
@@ -1473,7 +1485,7 @@ class ShotBinViewModel(
         } else {
             DeletedActionType.PERMANENT_DELETE
         }
-        val uris = items.map { Uri.parse(it.contentUri) }
+        val uris = items.map { it.contentUri.toUri() }
         return when (val result = container.deletionCoordinator.requestDeletion(ids, uris, mode)) {
             is DeletionAttemptResult.DeletedDirectly -> {
                 val confirmedIds = result.confirmedMediaIds
@@ -1594,7 +1606,7 @@ class ShotBinViewModel(
                             undoTrashState.value = state
                             undoTrashExpiryJob?.cancel()
                             undoTrashExpiryJob = viewModelScope.launch {
-                                delay(8_000L)
+                                delay(8_000.milliseconds)
                                 if (undoTrashState.value === state) {
                                     undoTrashState.value = null
                                 }

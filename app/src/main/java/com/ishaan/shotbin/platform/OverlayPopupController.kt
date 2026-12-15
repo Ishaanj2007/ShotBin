@@ -9,7 +9,6 @@ import android.graphics.ImageDecoder
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.net.Uri
 import android.os.CountDownTimer
 import android.os.Handler
 import android.os.Looper
@@ -28,6 +27,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.toArgb
+import androidx.core.net.toUri
+import androidx.core.view.isVisible
 import com.ishaan.shotbin.R
 import com.ishaan.shotbin.data.local.ScreenshotEntity
 import com.ishaan.shotbin.data.preferences.ThemeMode
@@ -592,7 +593,7 @@ open class OverlayPopupController(
 
         if (options.queueTotal > 1) {
             val queueBadge = TextView(context).apply {
-                text = "${options.queuePosition}/${options.queueTotal}"
+                text = context.getString(R.string.overlay_queue_badge, options.queuePosition, options.queueTotal)
                 setTextColor(palette.queueBadgeText)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
                 setTypeface(Typeface.DEFAULT_BOLD)
@@ -613,7 +614,7 @@ open class OverlayPopupController(
         }
 
         val hintSubtitle = TextView(context).apply {
-            text = "Drag top bar to move · Dismiss to Keep"
+            text = context.getString(R.string.overlay_drag_hint)
             setTextColor(palette.subtitleText)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             maxLines = 1
@@ -789,7 +790,7 @@ open class OverlayPopupController(
 
         val countdownText = TextView(context).apply {
             tag = TAG_COUNTDOWN_TEXT
-            text = "Keeping in 5.0s"
+            text = context.getString(R.string.overlay_keeping_in_initial)
             setTextColor(palette.titleText)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             setTypeface(Typeface.DEFAULT_BOLD)
@@ -801,7 +802,7 @@ open class OverlayPopupController(
         }
 
         val statusPill = TextView(context).apply {
-            text = "Auto-Keep"
+            text = context.getString(R.string.overlay_auto_keep)
             setTextColor(palette.subtitleText)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             setTypeface(Typeface.DEFAULT_BOLD)
@@ -842,14 +843,14 @@ open class OverlayPopupController(
         fun startCountdown(durationMs: Long) {
             activeTimer?.cancel()
             timerPausedForSelection = false
-            statusPill.text = "Auto-Keep"
+            statusPill.text = context.getString(R.string.overlay_auto_keep)
             progressTrack.visibility = View.VISIBLE
             val safeDuration = durationMs.coerceAtLeast(100L)
             activeTimer = object : CountDownTimer(safeDuration, 33L) {
                 override fun onTick(millisUntilFinished: Long) {
                     remainingMillis = millisUntilFinished
                     val secs = millisUntilFinished / 1000.0
-                    countdownText.text = String.format(Locale.US, "Keeping in %.1fs", secs)
+                    countdownText.text = context.getString(R.string.overlay_keeping_in_seconds, secs)
                     val fraction = (millisUntilFinished.toFloat() /
                         ScreenshotLifecycleEngine.POPUP_AUTO_KEEP_TIMEOUT_MILLIS.toFloat())
                         .coerceIn(0f, 1f)
@@ -867,8 +868,8 @@ open class OverlayPopupController(
             activeTimer?.cancel()
             activeTimer = null
             timerPausedForSelection = true
-            countdownText.text = "Choose expiry timer"
-            statusPill.text = "Paused"
+            countdownText.text = context.getString(R.string.overlay_choose_expiry_timer)
+            statusPill.text = context.getString(R.string.overlay_paused)
             progressTrack.visibility = View.GONE
         }
 
@@ -918,7 +919,7 @@ open class OverlayPopupController(
         var customMinutes = initMinutes
 
         val customHeaderTitle = TextView(context).apply {
-            text = "Custom duration"
+            text = context.getString(R.string.overlay_custom_duration)
             setTextColor(palette.titleText)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             setTypeface(Typeface.DEFAULT_BOLD)
@@ -974,19 +975,22 @@ open class OverlayPopupController(
         lateinit var customConfirmBtn: TextView
 
         fun syncCustomEditorUi() {
-            daysValueView.text = customDays.toString()
-            hoursValueView.text = customHours.toString()
-            minutesValueView.text = customMinutes.toString()
+            daysValueView.text = String.format(Locale.getDefault(), "%d", customDays)
+            hoursValueView.text = String.format(Locale.getDefault(), "%d", customHours)
+            minutesValueView.text = String.format(Locale.getDefault(), "%d", customMinutes)
 
             val validMillis = computeCustomDurationMillis(customDays, customHours, customMinutes)
             if (validMillis != null) {
-                customSummaryText.text = "Expires in ${TimerPresets.formatDuration(validMillis)}"
+                customSummaryText.text = context.getString(
+                    R.string.overlay_expires_in,
+                    TimerPresets.formatDuration(validMillis)
+                )
                 customSummaryText.setTextColor(palette.timerText)
                 (customSummaryText.background as? GradientDrawable)?.setColor(palette.timerBg)
                 customConfirmBtn.isEnabled = true
                 customConfirmBtn.alpha = 1f
             } else {
-                customSummaryText.text = "Select at least 1 minute"
+                customSummaryText.text = context.getString(R.string.overlay_select_min_one_minute)
                 customSummaryText.setTextColor(palette.deleteText)
                 (customSummaryText.background as? GradientDrawable)?.setColor(palette.deleteBg)
                 customConfirmBtn.isEnabled = false
@@ -1257,7 +1261,7 @@ open class OverlayPopupController(
             testTag = TAG_CUSTOM_TIMER_BUTTON
         ) {
             pauseCountdownForTimerPicker()
-            countdownText.text = "Custom duration"
+            countdownText.text = context.getString(R.string.overlay_custom_duration)
             timerPanel.visibility = View.GONE
             actionsRow.visibility = View.GONE
             syncCustomEditorUi()
@@ -1269,7 +1273,7 @@ open class OverlayPopupController(
 
         val timerBackButton = TextView(context).apply {
             tag = TAG_TIMER_BACK_BUTTON
-            text = "Back to actions"
+            text = context.getString(R.string.overlay_back_to_actions)
             setTextColor(palette.subtitleText)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             setTypeface(Typeface.DEFAULT_BOLD)
@@ -1314,7 +1318,7 @@ open class OverlayPopupController(
             endMarginDp = 4,
             testTag = TAG_TIMER_BUTTON
         ) {
-            if (timerPanel.visibility == View.VISIBLE || customEditorPanel.visibility == View.VISIBLE) {
+            if (timerPanel.isVisible || customEditorPanel.isVisible) {
                 timerPanel.visibility = View.GONE
                 customEditorPanel.visibility = View.GONE
                 actionsRow.visibility = View.VISIBLE
@@ -1550,7 +1554,7 @@ open class OverlayPopupController(
 
     private fun decodePreviewThumb(uriString: String): Bitmap? {
         return runCatching {
-            val source = ImageDecoder.createSource(context.contentResolver, Uri.parse(uriString))
+            val source = ImageDecoder.createSource(context.contentResolver, uriString.toUri())
             ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 val maxDim = maxOf(info.size.width, info.size.height).coerceAtLeast(1)
                 decoder.setTargetSampleSize((maxDim / 360).coerceAtLeast(1))

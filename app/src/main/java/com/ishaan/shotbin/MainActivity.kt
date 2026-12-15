@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import androidx.core.net.toUri
 import android.os.Bundle
 import android.provider.Settings
 import android.graphics.Color as AndroidColor
@@ -170,7 +171,7 @@ class MainActivity : ComponentActivity() {
             val openOverlaySettings: () -> Unit = {
                 val intent = Intent(
                     Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:$packageName")
+                    "package:$packageName".toUri()
                 )
                 runCatching { startActivity(intent) }
             }
@@ -198,7 +199,7 @@ class MainActivity : ComponentActivity() {
                         }
                         is ShotBinEffect.OpenExternalUrl -> {
                             if (AppLinks.isTrustedGitHubWebUrl(effect.url)) {
-                                val browserIntent = Intent(Intent.ACTION_VIEW, Uri.parse(effect.url))
+                                val browserIntent = Intent(Intent.ACTION_VIEW, effect.url.toUri())
                                 runCatching { startActivity(browserIntent) }
                             }
                         }

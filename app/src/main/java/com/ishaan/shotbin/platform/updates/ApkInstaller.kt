@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
-import android.net.Uri
+import androidx.core.net.toUri
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.ishaan.shotbin.BuildConfig
@@ -181,7 +181,7 @@ class ApkInstaller(
     fun createUnknownSourcesSettingsIntent(): Intent {
         return Intent(
             Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-            Uri.parse("package:${context.packageName}")
+            "package:${context.packageName}".toUri()
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 

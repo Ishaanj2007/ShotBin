@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.provider.MediaStore
 import android.provider.OpenableColumns
@@ -118,11 +117,10 @@ open class MediaStoreScanner(
 
         if (fullGranted) return MediaAccessLevel.FULL
 
-        val partialGranted = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
-            ) == PackageManager.PERMISSION_GRANTED
+        val partialGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED
+        ) == PackageManager.PERMISSION_GRANTED
 
         return if (partialGranted) MediaAccessLevel.PARTIAL else MediaAccessLevel.DENIED
     }
@@ -767,13 +765,9 @@ open class MediaStoreScanner(
         add(MediaStore.Images.Media.DATE_ADDED)
         add(MediaStore.Images.Media.DATE_TAKEN)
         add(MediaStore.Images.Media.DATE_MODIFIED)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            add(MediaStore.Images.Media.RELATIVE_PATH)
-            add(MediaStore.Images.Media.IS_PENDING)
-        }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            add(MediaStore.Images.Media.IS_TRASHED)
-        }
+        add(MediaStore.Images.Media.RELATIVE_PATH)
+        add(MediaStore.Images.Media.IS_PENDING)
+        add(MediaStore.Images.Media.IS_TRASHED)
     }.toTypedArray()
 
     private fun queryUriWithPendingVisibility(
@@ -783,41 +777,39 @@ open class MediaStoreScanner(
         selection: String? = null,
         selectionArgs: Array<String>? = null
     ): Result<Cursor?> {
-        // On Android 11+ (API 30+), explicitly include IS_PENDING records in the query so ShotBin
-        // can detect in-flight screenshot writes and trigger bounded progressive backoff retries.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val queryArgs = Bundle().apply {
-                putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
-                if (selection != null) {
-                    putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
-                    if (selectionArgs != null) {
-                        putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, selectionArgs)
-                    }
-                }
-                if (includeSort) {
-                    putStringArray(
-                        ContentResolver.QUERY_ARG_SORT_COLUMNS,
-                        arrayOf(MediaStore.Images.Media.DATE_ADDED, MediaStore.Images.Media._ID)
-                    )
-                    putInt(
-                        ContentResolver.QUERY_ARG_SORT_DIRECTION,
-                        ContentResolver.QUERY_SORT_DIRECTION_DESCENDING
-                    )
+        // Explicitly include IS_PENDING records in the query so ShotBin can detect in-flight
+        // screenshot writes and trigger bounded progressive backoff retries.
+        val queryArgs = Bundle().apply {
+            putInt(MediaStore.QUERY_ARG_MATCH_PENDING, MediaStore.MATCH_INCLUDE)
+            if (selection != null) {
+                putString(ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
+                if (selectionArgs != null) {
+                    putStringArray(ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, selectionArgs)
                 }
             }
-            val bundleResult = runCatching {
-                context.contentResolver.query(
-                    uri,
-                    projection,
-                    queryArgs,
-                    null
+            if (includeSort) {
+                putStringArray(
+                    ContentResolver.QUERY_ARG_SORT_COLUMNS,
+                    arrayOf(MediaStore.Images.Media.DATE_ADDED, MediaStore.Images.Media._ID)
+                )
+                putInt(
+                    ContentResolver.QUERY_ARG_SORT_DIRECTION,
+                    ContentResolver.QUERY_SORT_DIRECTION_DESCENDING
                 )
             }
-            if (bundleResult.isSuccess) {
-                return bundleResult
-            }
-            // Fallback to standard query signature if a custom provider rejects queryArgs Bundle
         }
+        val bundleResult = runCatching {
+            context.contentResolver.query(
+                uri,
+                projection,
+                queryArgs,
+                null
+            )
+        }
+        if (bundleResult.isSuccess) {
+            return bundleResult
+        }
+        // Fallback to standard query signature if a custom provider rejects queryArgs Bundle
 
         return runCatching {
             context.contentResolver.query(

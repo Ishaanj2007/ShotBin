@@ -3,6 +3,7 @@ package com.ishaan.shotbin.platform
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.core.net.toUri
 import android.provider.DocumentsContract
 import com.ishaan.shotbin.data.local.FolderSourceEntity
 import com.ishaan.shotbin.domain.DetectedScreenshot
@@ -97,7 +98,7 @@ class SafFolderScanner(private val context: Context) {
      * Gracefully reports hasAccess = false if permission was revoked or folder was deleted.
      */
     fun scanFolder(source: FolderSourceEntity): SafFolderScanResult {
-        val treeUri = runCatching { Uri.parse(source.treeUri) }.getOrNull()
+        val treeUri = runCatching { source.treeUri.toUri() }.getOrNull()
             ?: return SafFolderScanResult(hasAccess = false, discoveredImages = emptyList())
 
         val persisted = hasPersistedReadAccess(treeUri)

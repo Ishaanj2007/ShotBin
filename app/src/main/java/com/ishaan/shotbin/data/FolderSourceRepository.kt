@@ -1,6 +1,7 @@
 package com.ishaan.shotbin.data
 
 import android.net.Uri
+import androidx.core.net.toUri
 import com.ishaan.shotbin.data.local.FolderSourceDao
 import com.ishaan.shotbin.data.local.FolderSourceEntity
 import com.ishaan.shotbin.data.local.ScreenshotDao
@@ -78,7 +79,7 @@ open class FolderSourceRepository(
      */
     suspend fun removeFolderSource(sourceId: String) {
         val existing = folderSourceDao.getById(sourceId) ?: return
-        runCatching { Uri.parse(existing.treeUri) }.getOrNull()?.let { uri ->
+        runCatching { existing.treeUri.toUri() }.getOrNull()?.let { uri ->
             safFolderScanner.releasePersistablePermission(uri)
         }
         folderSourceDao.deleteById(sourceId)
@@ -114,7 +115,7 @@ open class FolderSourceRepository(
         val safScan = safFolderScanner.scanFolder(source)
         val effectiveAccess = safScan.hasAccess ||
             (mediaStoreMatches.isNotEmpty() && runCatching {
-                safFolderScanner.hasPersistedReadAccess(Uri.parse(source.treeUri))
+                safFolderScanner.hasPersistedReadAccess(source.treeUri.toUri())
             }.getOrDefault(false))
 
         folderSourceDao.updateScanStatus(

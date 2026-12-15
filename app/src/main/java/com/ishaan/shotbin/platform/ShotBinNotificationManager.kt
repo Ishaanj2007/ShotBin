@@ -9,7 +9,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
-import android.net.Uri
+import androidx.core.net.toUri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -365,7 +365,7 @@ class ShotBinNotificationManager(
 
     private fun loadThumbnail(uriString: String): Bitmap? {
         return runCatching {
-            val source = ImageDecoder.createSource(context.contentResolver, Uri.parse(uriString))
+            val source = ImageDecoder.createSource(context.contentResolver, uriString.toUri())
             ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
                 val maxDim = maxOf(info.size.width, info.size.height).coerceAtLeast(1)
                 val sample = (maxDim / 360).coerceAtLeast(1)

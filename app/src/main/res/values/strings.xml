@@ -13,4 +13,16 @@
     <string name="notif_channel_updates_desc">Notifications when a new stable ShotBin release is available on GitHub.</string>
     <string name="notif_channel_monitoring_name">Screenshot Monitoring</string>
     <string name="notif_channel_monitoring_desc">Ongoing status while ShotBin monitors new screenshots in the background.</string>
+
+    <string name="overlay_queue_badge">%1$d/%2$d</string>
+    <string name="overlay_drag_hint">Drag top bar to move · Dismiss to Keep</string>
+    <string name="overlay_keeping_in_initial">Keeping in 5.0s</string>
+    <string name="overlay_keeping_in_seconds">Keeping in %1$.1fs</string>
+    <string name="overlay_auto_keep">Auto-Keep</string>
+    <string name="overlay_choose_expiry_timer">Choose expiry timer</string>
+    <string name="overlay_paused">Paused</string>
+    <string name="overlay_custom_duration">Custom duration</string>
+    <string name="overlay_expires_in">Expires in %1$s</string>
+    <string name="overlay_select_min_one_minute">Select at least 1 minute</string>
+    <string name="overlay_back_to_actions">Back to actions</string>
 </resources>
