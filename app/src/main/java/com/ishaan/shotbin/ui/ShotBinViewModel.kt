@@ -1009,14 +1009,11 @@ class ShotBinViewModel(
                 val assignedEntities = container.lifecycleEngine.assignTimerBulkDetailed(
                     ids = requestedIds,
                     durationMillis = durationMillis,
-                    isCustomOverride = if (isCustomSelection) false else durationMillis != defaultMs,
+                    isCustomOverride = isCustomSelection || durationMillis != defaultMs,
                     anchorToCurrentTime = true
                 )
                 val assignedIds = assignedEntities.map { it.mediaStoreId }.toSet()
                 if (assignedIds.isNotEmpty()) {
-                    if (isCustomSelection) {
-                        container.preferencesRepository.setDefaultTimerMillis(durationMillis)
-                    }
                     assignedIds.forEach { assignedId ->
                         val prior = priorById[assignedId]
                         if (prior != null && (

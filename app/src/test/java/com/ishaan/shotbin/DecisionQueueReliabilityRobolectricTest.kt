@@ -810,4 +810,56 @@ class DecisionQueueReliabilityRobolectricTest {
         assertEquals(listOf(950L), inbox.map { it.mediaStoreId })
         assertEquals(3, totalTracked)
     }
+
+    @Test
+    fun `one-off custom timer in overlay applies only to screenshot and preserves global preset`() = runTest {
+        val capturedCallbacks = mutableListOf<OverlayPopupController.Callbacks>()
+        val controller = object : OverlayPopupController(app, overlayPermissionCheck = { true }) {
+            override fun isShowing(): Boolean = false
+            override suspend fun showForScreenshotAndAwaitAttach(
+                entity: ScreenshotEntity,
+                options: OverlayPopupDisplayOptions,
+                callbacks: Callbacks
+            ): OverlayAttachResult {
+                capturedCallbacks.add(callbacks)
+                return OverlayAttachResult.Attached
+            }
+        }
+        val workingNotifications = ShotBinNotificationManager(
+            context = app,
+            permissionCheck = { true },
+            notificationsEnabledCheck = { true },
+            channelEnabledCheck = { true },
+            notifyPoster = { _, _ -> }
+        )
+        val coordinator = DecisionQueueCoordinator(
+            screenshotDao = db.screenshotDao(),
+            lifecycleEngine = lifecycleEngine,
+            preferencesRepository = preferencesRepository,
+            overlayController = controller,
+            notificationManager = workingNotifications,
+            diagnostics = diagnostics,
+            scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler)),
+            clockMillis = { nowMillis }
+        )
+
+        val beforePrefs = preferencesRepository.preferencesFlow.first()
+        val entity = (lifecycleEngine.onNewScreenshotDetected(candidate(960L, 0L), queueForDecisionPopup = true) as com.ishaan.shotbin.domain.DetectionResult.NewlyTracked).entity
+        coordinator.enqueueFreshScreenshots(listOf(entity), mapOf(960L to "c960"))
+        advanceUntilIdle()
+
+        // Apply one-off custom 45m duration
+        val customDuration = 45L * com.ishaan.shotbin.data.preferences.TimerPresets.MIN_DURATION_MILLIS
+        capturedCallbacks.single().onSelectTimer(960L, customDuration, isCustomSelection = true)
+        advanceUntilIdle()
+
+        val updatedEntity = db.screenshotDao().getById(960L)!!
+        assertEquals(LifecycleState.TIMED, updatedEntity.lifecycleState)
+        assertEquals(customDuration, updatedEntity.timerDurationMillis)
+        assertTrue(updatedEntity.isCustomTimerOverride)
+
+        val afterPrefs = preferencesRepository.preferencesFlow.first()
+        assertEquals(beforePrefs.defaultTimerMillis, afterPrefs.defaultTimerMillis)
+        assertEquals(beforePrefs.selectedTimerPresetId, afterPrefs.selectedTimerPresetId)
+    }
 }

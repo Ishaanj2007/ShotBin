@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,6 +63,8 @@ fun ForegroundDecisionPopupHost(
     var isVisible by remember(state.entity.mediaStoreId) { mutableStateOf(false) }
     var progress by remember(state.entity.mediaStoreId) { mutableFloatStateOf(1f) }
     var showTimers by remember(state.entity.mediaStoreId) { mutableStateOf(false) }
+    var showCustomEditor by remember(state.entity.mediaStoreId) { mutableStateOf(false) }
+    var customMinutes by remember(state.entity.mediaStoreId) { mutableIntStateOf(60) }
 
     LaunchedEffect(state.entity.mediaStoreId, isVisible, showTimers) {
         if (!isVisible || showTimers) return@LaunchedEffect
@@ -158,6 +161,43 @@ fun ForegroundDecisionPopupHost(
                             ) {
                                 Text(shortLabel, maxLines = 1)
                             }
+                        }
+                        OutlinedButton(
+                            onClick = { showCustomEditor = !showCustomEditor },
+                            modifier = Modifier
+                                .weight(1.1f)
+                                .testTag("foreground_popup_timer_custom")
+                        ) {
+                            Text("Custom", maxLines = 1)
+                        }
+                    }
+                    if (showCustomEditor) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(
+                                onClick = { customMinutes = (customMinutes - 15).coerceAtLeast(15) },
+                                modifier = Modifier.testTag("foreground_popup_custom_minus")
+                            ) { Text("-15m") }
+                            Text(
+                                text = TimerPresets.formatDuration(customMinutes * TimerPresets.MIN_DURATION_MILLIS),
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                            OutlinedButton(
+                                onClick = { customMinutes = (customMinutes + 15).coerceAtMost(7 * 24 * 60) },
+                                modifier = Modifier.testTag("foreground_popup_custom_plus")
+                            ) { Text("+15m") }
+                            Button(
+                                onClick = {
+                                    onSelectTimer(
+                                        state.entity.mediaStoreId,
+                                        customMinutes * TimerPresets.MIN_DURATION_MILLIS
+                                    )
+                                },
+                                modifier = Modifier.testTag("foreground_popup_custom_apply")
+                            ) { Text("Apply") }
                         }
                     }
                 }

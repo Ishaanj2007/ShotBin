@@ -696,20 +696,14 @@ class DecisionQueueCoordinator(
                     lifecycleEngine.assignTimer(
                         mediaStoreId = mediaStoreId,
                         durationMillis = durationMillis,
-                        isCustomOverride = if (isCustomSelection) false else durationMillis != defaultTimerMillis
+                        isCustomOverride = isCustomSelection || durationMillis != defaultTimerMillis
                     )
                 }.getOrNull()
                 if (updated != null) {
-                    val effectiveDefaultMillis = if (isCustomSelection) {
-                        preferencesRepository.setDefaultTimerMillis(durationMillis)
-                        durationMillis
-                    } else {
-                        defaultTimerMillis
-                    }
                     clearFromInAppRecovery(mediaStoreId)
                     clearCorrelationId(mediaStoreId)
                     screenshotDao.markDecisionCompleted(mediaStoreId)
-                    notificationManager.showDecisionNotification(updated, effectiveDefaultMillis)
+                    notificationManager.showDecisionNotification(updated, defaultTimerMillis)
                 } else {
                     val current = screenshotDao.getById(mediaStoreId)
                     if (current == null || current.lifecycleState != LifecycleState.PENDING_DECISION) {

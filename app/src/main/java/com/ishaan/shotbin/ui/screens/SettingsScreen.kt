@@ -702,10 +702,17 @@ fun SettingsScreen(
 
                             ShotBinInsetDivider()
 
-                            Text(
-                                text = "Quick swipe-down timer",
-                                style = MaterialTheme.typography.titleSmall
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Quick swipe-down timer",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    text = "Applied immediately when you swipe down on a screenshot.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
