@@ -110,4 +110,24 @@ class InboxSyncAndSortingUnitTest {
             )
         )
     }
+
+    @Test
+    fun `trash splits InAppTrash vs RecoverableAndroidTrash cleanly without inflating Inbox`() {
+        val pending = entity(1L, 1_000L, LifecycleState.PENDING_DECISION)
+        val inAppTrash = entity(2L, 2_000L, LifecycleState.IN_APP_TRASH)
+        val androidTrash = entity(3L, 3_000L, LifecycleState.DELETED).copy(
+            deletionState = com.ishaan.shotbin.data.local.DeletionState.TRASHED_RECOVERABLE
+        )
+
+        val state = ShotBinUiState(
+            pending = listOf(pending),
+            deleted = listOf(inAppTrash, androidTrash),
+            defaultScreenshotCount = 2
+        )
+
+        assertEquals(1, state.inboxAllItems.size)
+        assertEquals(1, state.trashReadyForRemovalItems.size)
+        assertEquals(1, state.trashAndroidItems.size)
+        assertEquals(2, state.defaultScreenshotCount)
+    }
 }

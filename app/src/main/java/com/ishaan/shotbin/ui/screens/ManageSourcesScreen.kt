@@ -177,7 +177,7 @@ fun ManageSourcesScreen(
                             supportingContent = {
                                 val paths = FolderMatcher.defaultScreenshotPathHints.take(2).joinToString(" · ")
                                 val statusLine = when (permissionHealth.mediaAccessLevel) {
-                                    MediaAccessLevel.FULL -> "Active · $defaultScreenshotCount total tracked (Inbox + Saved + Trash) · $paths"
+                                    MediaAccessLevel.FULL -> "Active · $defaultScreenshotCount total tracked (Inbox, Saved, In-app Trash) · $paths"
                                     MediaAccessLevel.PARTIAL -> "Partial access · $defaultScreenshotCount total tracked"
                                     MediaAccessLevel.DENIED -> "Photo access off"
                                 }

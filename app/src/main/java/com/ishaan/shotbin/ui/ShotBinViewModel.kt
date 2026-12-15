@@ -561,6 +561,24 @@ class ShotBinViewModel(
             null
         }
 
+        val activeTrackedBySource = buildMap<String, Int> {
+            for (item in pending) {
+                put(item.sourceId, (get(item.sourceId) ?: 0) + 1)
+            }
+            for (item in kept) {
+                put(item.sourceId, (get(item.sourceId) ?: 0) + 1)
+            }
+            for (item in deleted) {
+                if (item.lifecycleState == LifecycleState.IN_APP_TRASH) {
+                    put(item.sourceId, (get(item.sourceId) ?: 0) + 1)
+                }
+            }
+        }
+        val synchronizedFolderSources = sources.folderSources.map { model ->
+            model.copy(trackedItemCount = activeTrackedBySource[model.sourceId] ?: 0)
+        }
+        val synchronizedDefaultCount = activeTrackedBySource[DEFAULT_SCREENSHOT_SOURCE_ID] ?: 0
+
         ShotBinUiState(
             pending = pending,
             deleted = deleted,
@@ -578,8 +596,8 @@ class ShotBinViewModel(
             timerPickerTargetIds = interaction.timerTargetIds,
             timerPickerInitialMillis = aux.timerPickerInitialMillis,
             undoTrashState = validUndoTrashState,
-            folderSources = sources.folderSources,
-            defaultScreenshotCount = sources.defaultScreenshotCount,
+            folderSources = synchronizedFolderSources,
+            defaultScreenshotCount = synchronizedDefaultCount,
             activeFolderFilterSourceId = sources.activeFolderFilterSourceId,
             activeFolderFilterName = sources.activeFolderFilterName,
             pendingFolderConfirmation = sources.pendingFolderConfirmation,
