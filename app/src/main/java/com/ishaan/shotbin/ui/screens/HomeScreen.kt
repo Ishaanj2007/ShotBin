@@ -687,6 +687,7 @@ fun HomeScreen(
                                         onSwitchInboxFilter = onSelectInboxFilter,
                                         onSwitchTrashFilter = onSelectTrashFilter,
                                         onDismissInboxGuide = onDismissInboxGuide,
+                                        onDismissSectionGuide = onDismissSectionGuide,
                                         onCardClick = onCardClick,
                                         onCardLongClick = onCardLongClick,
                                         onCardSwipe = onCardSwipe,
@@ -728,6 +729,7 @@ fun HomeScreen(
                                         onSwitchInboxFilter = onSelectInboxFilter,
                                         onSwitchTrashFilter = onSelectTrashFilter,
                                         onDismissInboxGuide = onDismissInboxGuide,
+                                        onDismissSectionGuide = onDismissSectionGuide,
                                         onCardClick = onCardClick,
                                         onCardLongClick = onCardLongClick
                                     )
@@ -1227,6 +1229,7 @@ private fun MediaListContent(
     onSwitchInboxFilter: (InboxFilter) -> Unit,
     onSwitchTrashFilter: (TrashFilter) -> Unit,
     onDismissInboxGuide: () -> Unit,
+    onDismissSectionGuide: (HomeTab) -> Unit,
     onCardClick: (ScreenshotEntity) -> Unit,
     onCardLongClick: (ScreenshotEntity) -> Unit,
     onCardSwipe: (ScreenshotEntity, SwipeAction) -> Unit,
@@ -1377,6 +1380,7 @@ private fun MediaGridContent(
     onSwitchInboxFilter: (InboxFilter) -> Unit,
     onSwitchTrashFilter: (TrashFilter) -> Unit,
     onDismissInboxGuide: () -> Unit,
+    onDismissSectionGuide: (HomeTab) -> Unit,
     onCardClick: (ScreenshotEntity) -> Unit,
     onCardLongClick: (ScreenshotEntity) -> Unit
 ) {
