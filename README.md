@@ -1,111 +1,126 @@
-<p align="center">
-  <img src="assets/ShotBin_logo.webp" alt="ShotBin Logo" width="128" height="128" />
-</p>
+<div align="center">
+  <img src="assets/ShotBin_logo.webp" alt="ShotBin Logo" width="120" />
+  <h1>ShotBin</h1>
+  <p>Automatic screenshot triage and scheduled expiry for Android 14+.</p>
 
-<h1 align="center">ShotBin</h1>
-
-<p align="center">
-  <b>Capture it. Decide once. Let ShotBin clean up the rest.</b>
-</p>
-
-<p align="center">
-  <a href="https://github.com/Ishaanj2007/ShotBin/releases/latest"><img src="https://img.shields.io/github/v/release/Ishaanj2007/ShotBin?style=flat-square&logo=android&color=6C5CE7" alt="Latest Release" /></a>
-  <a href="https://android.com"><img src="https://img.shields.io/badge/Platform-Android%2014%2B%20(API%2034%E2%80%9336)-00B894?style=flat-square&logo=android" alt="Android 14+" /></a>
-  <a href="https://developer.android.com/jetpack/compose"><img src="https://img.shields.io/badge/UI-Jetpack%20Compose%20%2B%20M3-4285F4?style=flat-square&logo=jetpackcompose" alt="Jetpack Compose" /></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-FDCB6E?style=flat-square" alt="License" /></a>
-</p>
-
-<p align="center">
-  A privacy-first, 100% on-device Android utility that catches new screenshots, lets you keep or schedule them for cleanup, and clears expired clutter automatically.
-</p>
-
-<p align="center">
-  <a href="#download-">Download</a> •
-  <a href="#features-">Features</a> •
-  <a href="#how-it-works-">How It Works</a> •
-  <a href="#privacy-">Privacy</a> •
-  <a href="#permissions-">Permissions</a> •
-  <a href="#for-developers-">For Developers</a>
-</p>
+  <p>
+    <a href="https://github.com/ishaanj2007/ShotBin/releases/latest">Download Latest Release</a> ·
+    <a href="https://github.com/ishaanj2007/ShotBin/releases">All Releases</a> ·
+    <a href="LICENSE">MIT License</a>
+  </p>
+</div>
 
 ---
 
-## Download 📲
+## Version
 
-- **Latest Release APK:** [Download from GitHub Releases](https://github.com/Ishaanj2007/ShotBin/releases/latest)
-- **All Releases & Changelogs:** [github.com/Ishaanj2007/ShotBin/releases](https://github.com/Ishaanj2007/ShotBin/releases)
-- **Requires:** Android 14 (API 34) or higher
+**ShotBin 1.1.0** (`versionCode 2`)
 
----
+## Overview
 
-## Features ✨
+Screenshots pile up fast — OTP codes, receipts, memes, bug reports, and temporary references quickly clutter your gallery. **ShotBin** automatically detects new screenshots as you capture them and gives you a quick 5-second decision prompt to **Keep**, **Set an expiry timer**, or **Delete**, so temporary screenshots clean themselves up while important ones stay safe.
 
-- **⚡ Instant Screenshot Detection** — Automatically detects new screenshots across standard and OEM folders (plus any custom folders you add in **Manage Sources**) without touching your camera photos.
-- **🫧 Quick 5-Second Floating Popup** — Pops up a draggable card right after a screenshot so you can **Keep**, set a **Timer** (`1h`, `24h`, `7d`, or custom), or **Delete** in one tap. Ignoring or dismissing the popup saves the screenshot permanently.
-- **🗂️ Clean 3-Tab Workspace** — Organize everything across **Inbox** (`Needs review` & `Scheduled`), **Trash** (`Ready for removal` & `In Android Trash` with Undo), and **Saved** (protected screenshots that never auto-expire).
-- **👆 Flexible Browsing & Gestures** — Switch between **List** (with customizable swipe actions), **3-Column Grid**, and **Polaroid Swipe Mode** to review screenshots fast.
-- **🎨 Personalization & Cleanup Stats** — Track screenshots cleaned and storage reclaimed on the Home dashboard, and style the app with Light/Dark/System modes, 6 curated color themes, or Material You dynamic color.
-- **🔄 Built-In Update Checks** — Checks GitHub Releases for new versions and verifies downloaded APKs before installing.
+ShotBin runs completely offline for screenshot management (network access is used only when checking GitHub Releases for app updates) and never modifies your original files without your confirmation.
 
----
+## Key Features
 
-## How It Works 🗂️
+- **Real-Time Screenshot Detection**: Persistent foreground MediaStore monitoring (`specialUse`) paired with WorkManager recovery detects new screenshots in the foreground or background.
+- **5-Second Floating Decision Popup**: Optional overlay prompt lets you act immediately with **Keep**, **Timer**, or **Delete**. Ignoring or dismissing the popup safely moves the screenshot to **Saved** so nothing is lost by accident.
+- **Notification Fallback**: When overlay permission isn't granted, ShotBin delivers interactive **Keep**, **Timer**, and **Delete** actions via notifications.
+- **Three-Duration Timer Presets & Custom Combinations**: Choose from four built-in 3-timer presets (*Quick Cleanup*, *Everyday*, *Extended*, *Long-Term*) or create custom 3-duration combinations in Settings. One-off **Custom** durations apply only to the current screenshot.
+- **Inbox, Saved & Trash Lifecycle**:
+  - **Inbox (Needs Review & Scheduled)**: Review newly detected screenshots (newest first) or track active expiry countdowns.
+  - **Saved**: Screenshots you chose to keep (or timed out from the 5-second popup).
+  - **Trash**: Supports Android's 30-day system Trash (`createTrashRequest`) or permanent deletion (`createDeleteRequest`) with undo/restore support.
+- **Multiple Review Modes**: Browse and triage screenshots in **List**, **Grid**, or **Swipe** mode with configurable left/right swipe actions.
+- **Custom Folder Sources (SAF)**: Monitor additional device folders alongside standard screenshot directories using Android's Storage Access Framework.
+- **Personalization & Analytics**: Multiple color themes including **Material You**, System/Light/Dark modes without cold-launch theme flash, and local cleanup analytics.
 
-1. **Take a screenshot** anywhere on your phone.
-2. **Decide in 5 seconds** from the floating card (or later in **Inbox**):
-   - **Keep** → Moves to **Saved** and never expires.
-   - **Timer** → Schedules automatic cleanup when the countdown ends.
-   - **Delete** → Moves to **Trash** so you can review or restore before permanent removal.
-3. **Stay clutter-free** — Expired screenshots move to Trash cleanly, and Android's official Trash/Delete prompt keeps you in control.
+## How It Works
 
----
+1. **Capture**: Take a screenshot anywhere on your device.
+2. **Detect**: ShotBin's MediaStore observer detects the new image, waits for any in-flight `IS_PENDING` write to finish, and queues it cleanly.
+3. **Decide (5 seconds)**:
+   - Tap **Keep** (or dismiss/ignore the prompt) to move it to **Saved**.
+   - Tap **Timer** to schedule automatic expiry using your active 3-duration preset or a one-off custom duration.
+   - Tap **Delete** to move it to Trash.
+4. **Auto-Expire**: When a scheduled timer ends, ShotBin prompts/moves the expired screenshot to Trash according to your deletion settings.
 
-## Privacy 🔒
+## Screenshots
 
-- **100% On-Device** — Your screenshots, folder choices, and cleanup history never leave your phone.
-- **No Accounts or Tracking** — No sign-in, no cloud sync, no ads, and no analytics.
-- **Safe Diagnostics** — Optional local diagnostics are off by default and never record images, filenames, URIs, or folder paths.
+Screenshots will be added in a future documentation update.
 
----
+## Installation
 
-## Permissions 🛡️
+1. Download the latest signed APK from [GitHub Releases](https://github.com/ishaanj2007/ShotBin/releases/latest).
+2. Open the `.apk` file on your Android device and allow installation from your browser/file manager if prompted.
+3. Launch **ShotBin** and grant media access (full or selected photos) and optional overlay/notification permissions during onboarding.
 
-| Permission | Why ShotBin Needs It |
-| :--- | :--- |
-| **Photos & Media** | Detect and manage screenshots. Partial access is supported via **Manage Sources** and Photo Picker import. |
-| **Display Over Other Apps** *(optional)* | Show the 5-second floating decision card. If skipped, ShotBin uses notifications and the in-app **Inbox**. |
-| **Notifications** *(optional)* | Deliver decision alerts, monitoring status, Trash reminders, and update notices. |
-| **Internet** | Used only to check for app updates on GitHub Releases. |
+## Requirements
 
----
+- **Android 14 (API 34)** or higher (targeted for **Android 16 / API 36**).
+- **Permissions used**:
+  - `READ_MEDIA_IMAGES` / `READ_MEDIA_VISUAL_USER_SELECTED`: Discover screenshots (supports full and partial photo access).
+  - `POST_NOTIFICATIONS`: Show ongoing monitoring status, fallback decision prompts, and update alerts.
+  - `SYSTEM_ALERT_WINDOW` *(optional)*: Display the 5-second floating decision popup over other apps.
+  - `FOREGROUND_SERVICE` / `FOREGROUND_SERVICE_SPECIAL_USE`: Keep real-time MediaStore screenshot monitoring active reliably.
+  - `RECEIVE_BOOT_COMPLETED`: Re-arm scheduled expiry timers and recovery work after device restart.
+  - `INTERNET` / `ACCESS_NETWORK_STATE`: Check GitHub Releases for app updates.
 
-## Android Notes ℹ️
+## Privacy
 
-- On Android 14+, deleting screenshots created by the system or other apps requires Android's confirmation sheet. ShotBin always uses Android's official Trash and Delete prompts rather than silent deletion.
-- Custom folders added without MediaStore access bypass Android Trash and are deleted directly after you confirm permanent removal.
+- **Local-First**: All screenshot indexing, timer scheduling, and cleanup statistics are stored locally on your device using Room and DataStore.
+- **No Tracking or Ads**: ShotBin contains no analytics SDKs, advertising libraries, or user accounts.
+- **No Automatic Silent Deletion**: Media deletion always respects Android's scoped storage and user-consent confirmation flows.
 
----
+## Building From Source
 
-## For Developers 🛠️
+### Prerequisites
 
-ShotBin is built with **Kotlin**, **Jetpack Compose**, **Material 3**, **Room**, **DataStore**, and **WorkManager** (`minSdk = 34`, `targetSdk = 36`).
+- Android Studio (Narwhal / Hedgehog or newer) or JDK 17+ with Android SDK (API 36)
+- Git
 
-```bash
-# Build debug APK (requires debug.keystore at project root)
-./gradlew assembleDebug
+### Build Commands (Windows PowerShell)
 
-# Run unit tests & lint
-./gradlew :app:testDebugUnitTest lintDebug
+```powershell
+# Clone the repository
+git clone https://github.com/ishaanj2007/ShotBin.git
+cd ShotBin
+
+# Build debug APK
+.\gradlew.bat assembleDebug
+
+# Run unit tests
+.\gradlew.bat testDebugUnitTest
+
+# Run Android Lint
+.\gradlew.bat lintDebug
 ```
 
-Contributions are welcome — fork the repo, create a branch, and open a Pull Request.
+> **Note for release builds**: Release APKs require external signing environment variables (`KEYSTORE_PATH`, `STORE_PASSWORD`, `KEY_PASSWORD`) for the `upload` key alias. Never commit keystores or passwords to the repository.
 
----
+## Project Structure
 
-## License 📄
+```text
+app/src/main/java/com/ishaan/shotbin/
+├── MainActivity.kt               # Single-activity Compose host & onboarding/permission launchers
+├── ShotBinApplication.kt         # Process container, WorkManager & lifecycle wiring
+├── data/                         # Room entities/DAOs, repositories, DataStore prefs, update client
+├── domain/                       # Screenshot classifier, lifecycle engine, expiry & queue logic
+├── platform/                     # MediaStore observer/scanner, foreground service, overlay, notifications, workers
+└── ui/                           # Jetpack Compose screens, components, theme, and ViewModel
+```
 
-This project is licensed under the [MIT License](LICENSE).
+## Known Limitations
 
-<p align="center">
-  Maintained by <a href="https://github.com/Ishaanj2007">Ishaan</a>
-</p>
+- **Force-Stop**: If you force-stop ShotBin in Android System Settings, Android blocks background execution and services until you manually open the app again.
+- **OEM Battery Managers**: Some manufacturer battery savers may delay background WorkManager jobs if foreground monitoring is stopped.
+- **MediaStore Pending Writes**: Some devices hold `IS_PENDING` slightly longer while writing large screenshots; ShotBin retries automatically until the file is ready.
+
+## Contributing
+
+Contributions, bug reports, and suggestions are welcome! Please open an issue or pull request on [GitHub](https://github.com/ishaanj2007/ShotBin).
+
+## License
+
+ShotBin is licensed under the [MIT License](LICENSE).
