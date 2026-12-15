@@ -563,9 +563,9 @@ class CustomTimerAndActionButtonConsistencyRobolectricTest {
         }
 
         // Direct preset chip updates default cleanly
-        composeRule.onNodeWithTag("settings_default_7d").performScrollTo().performClick()
+        composeRule.onNodeWithTag("settings_default_6h").performScrollTo().performClick()
         composeRule.waitForIdle()
-        assertEquals(TimerPresets.SEVEN_DAYS_MILLIS, latestDefault.value)
+        assertEquals(TimerPresets.SIX_HOURS_MILLIS, latestDefault.value)
 
         // Custom default timer sheet updates default cleanly
         composeRule.onNodeWithTag("settings_default_custom").performScrollTo().performClick()

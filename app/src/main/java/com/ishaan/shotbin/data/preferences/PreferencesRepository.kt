@@ -146,7 +146,7 @@ object TimerPresets {
     const val MAX_PRESET_NAME_LENGTH = 24
     const val MAX_DURATION_MILLIS: Long =
         ((MAX_CUSTOM_DAYS * 24L + MAX_CUSTOM_HOURS) * 60L + MAX_CUSTOM_MINUTES) * MIN_DURATION_MILLIS
-    const val DEFAULT_BUILTIN_PRESET_ID = "preset_1"
+    const val DEFAULT_BUILTIN_PRESET_ID = "everyday"
 
     data class Preset(val label: String, val durationMillis: Long)
 
@@ -174,36 +174,37 @@ object TimerPresets {
 
     val builtInCombinations: List<TimerCombinationPreset> = listOf(
         TimerCombinationPreset(
-            id = "preset_1",
-            name = "Preset 1",
-            timer1Millis = ONE_HOUR_MILLIS,
-            timer2Millis = TWENTY_FOUR_HOURS_MILLIS,
-            timer3Millis = SEVEN_DAYS_MILLIS
-        ),
-        TimerCombinationPreset(
-            id = "preset_2",
-            name = "Preset 2",
-            timer1Millis = SIX_HOURS_MILLIS,
-            timer2Millis = 42L * ONE_HOUR_MILLIS,
-            timer3Millis = 15L * TWENTY_FOUR_HOURS_MILLIS
-        ),
-        TimerCombinationPreset(
-            id = "preset_3",
-            name = "Preset 3",
-            timer1Millis = TWELVE_HOURS_MILLIS,
-            timer2Millis = THREE_DAYS_MILLIS,
-            timer3Millis = THIRTY_DAYS_MILLIS
-        ),
-        TimerCombinationPreset(
-            id = "preset_4",
-            name = "Preset 4",
+            id = "quick_cleanup",
+            name = "Quick Cleanup",
             timer1Millis = FIFTEEN_MINUTES_MILLIS,
             timer2Millis = ONE_HOUR_MILLIS,
             timer3Millis = SIX_HOURS_MILLIS
+        ),
+        TimerCombinationPreset(
+            id = "everyday",
+            name = "Everyday",
+            timer1Millis = ONE_HOUR_MILLIS,
+            timer2Millis = SIX_HOURS_MILLIS,
+            timer3Millis = TWENTY_FOUR_HOURS_MILLIS
+        ),
+        TimerCombinationPreset(
+            id = "extended",
+            name = "Extended",
+            timer1Millis = SIX_HOURS_MILLIS,
+            timer2Millis = TWENTY_FOUR_HOURS_MILLIS,
+            timer3Millis = THREE_DAYS_MILLIS
+        ),
+        TimerCombinationPreset(
+            id = "long_term",
+            name = "Long-Term",
+            timer1Millis = TWENTY_FOUR_HOURS_MILLIS,
+            timer2Millis = SEVEN_DAYS_MILLIS,
+            timer3Millis = THIRTY_DAYS_MILLIS
         )
     )
 
-    val defaultCombination: TimerCombinationPreset = builtInCombinations.first()
+    val defaultCombination: TimerCombinationPreset =
+        builtInCombinations.first { it.id == DEFAULT_BUILTIN_PRESET_ID }
 
     val standardPresets: List<Preset> = defaultCombination.durations.map {
         Preset(formatDuration(it), it)
@@ -216,8 +217,15 @@ object TimerPresets {
         selectedId: String?,
         customPresets: List<TimerCombinationPreset>
     ): TimerCombinationPreset {
-        if (!selectedId.isNullOrBlank()) {
-            allCombinations(customPresets).firstOrNull { it.id == selectedId }?.let { return it }
+        val migratedId = when (selectedId) {
+            "preset_1" -> "everyday"
+            "preset_2" -> "extended"
+            "preset_3" -> "long_term"
+            "preset_4" -> "quick_cleanup"
+            else -> selectedId
+        }
+        if (!migratedId.isNullOrBlank()) {
+            allCombinations(customPresets).firstOrNull { it.id == migratedId }?.let { return it }
         }
         return defaultCombination
     }
@@ -243,6 +251,9 @@ object TimerPresets {
         val durations = listOf(timer1Millis, timer2Millis, timer3Millis)
         if (durations.any { it < MIN_DURATION_MILLIS || it > MAX_DURATION_MILLIS }) {
             return CustomValidationResult.Invalid("Each timer must be between 1 minute and 90 days.")
+        }
+        if (!(timer1Millis < timer2Millis && timer2Millis < timer3Millis)) {
+            return CustomValidationResult.Invalid("Short, Medium, and Long durations must be strictly ascending without duplicates.")
         }
         val conflict = allCombinations(existingCustomPresets).any { preset ->
             preset.id != editingId && preset.name.equals(trimmed, ignoreCase = true)
@@ -290,6 +301,10 @@ object TimerPresets {
 
     fun formatDuration(durationMillis: Long): String {
         val totalMinutes = (durationMillis / MIN_DURATION_MILLIS).coerceAtLeast(1L)
+        if (totalMinutes < 60L) return "${totalMinutes}m"
+        if (totalMinutes <= 48L * 60L && totalMinutes % 60L == 0L) {
+            return "${totalMinutes / 60L}h"
+        }
         val days = totalMinutes / (60L * 24L)
         val hours = (totalMinutes % (60L * 24L)) / 60L
         val minutes = totalMinutes % 60L

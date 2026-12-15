@@ -17,62 +17,87 @@ import org.junit.Test
 class TimerPresetsUnitTest {
 
     @Test
-    fun `builtInCombinations contains the four 3-duration presets with Preset 1 default`() {
+    fun `builtInCombinations contains Quick Cleanup, Everyday, Extended, and Long-Term in ascending order`() {
         assertEquals(4, TimerPresets.builtInCombinations.size)
 
-        val p1 = TimerPresets.builtInCombinations[0]
-        assertEquals("preset_1", p1.id)
+        val quick = TimerPresets.builtInCombinations[0]
+        assertEquals("quick_cleanup", quick.id)
+        assertEquals("Quick Cleanup", quick.name)
         assertEquals(
-            listOf(TimerPresets.ONE_HOUR_MILLIS, TimerPresets.TWENTY_FOUR_HOURS_MILLIS, TimerPresets.SEVEN_DAYS_MILLIS),
-            p1.durations
+            listOf(TimerPresets.FIFTEEN_MINUTES_MILLIS, TimerPresets.ONE_HOUR_MILLIS, TimerPresets.SIX_HOURS_MILLIS),
+            quick.durations
         )
 
-        val p2 = TimerPresets.builtInCombinations[1]
-        assertEquals("preset_2", p2.id)
+        val everyday = TimerPresets.builtInCombinations[1]
+        assertEquals("everyday", everyday.id)
+        assertEquals("Everyday", everyday.name)
         assertEquals(
-            listOf(6L * TimerPresets.ONE_HOUR_MILLIS, 42L * TimerPresets.ONE_HOUR_MILLIS, 15L * TimerPresets.TWENTY_FOUR_HOURS_MILLIS),
-            p2.durations
+            listOf(TimerPresets.ONE_HOUR_MILLIS, TimerPresets.SIX_HOURS_MILLIS, TimerPresets.TWENTY_FOUR_HOURS_MILLIS),
+            everyday.durations
         )
 
-        val p3 = TimerPresets.builtInCombinations[2]
-        assertEquals("preset_3", p3.id)
+        val extended = TimerPresets.builtInCombinations[2]
+        assertEquals("extended", extended.id)
+        assertEquals("Extended", extended.name)
         assertEquals(
-            listOf(12L * TimerPresets.ONE_HOUR_MILLIS, 3L * TimerPresets.TWENTY_FOUR_HOURS_MILLIS, 30L * TimerPresets.TWENTY_FOUR_HOURS_MILLIS),
-            p3.durations
+            listOf(TimerPresets.SIX_HOURS_MILLIS, TimerPresets.TWENTY_FOUR_HOURS_MILLIS, TimerPresets.THREE_DAYS_MILLIS),
+            extended.durations
         )
 
-        val p4 = TimerPresets.builtInCombinations[3]
-        assertEquals("preset_4", p4.id)
+        val longTerm = TimerPresets.builtInCombinations[3]
+        assertEquals("long_term", longTerm.id)
+        assertEquals("Long-Term", longTerm.name)
         assertEquals(
-            listOf(15L * TimerPresets.MIN_DURATION_MILLIS, TimerPresets.ONE_HOUR_MILLIS, 6L * TimerPresets.ONE_HOUR_MILLIS),
-            p4.durations
+            listOf(TimerPresets.TWENTY_FOUR_HOURS_MILLIS, TimerPresets.SEVEN_DAYS_MILLIS, TimerPresets.THIRTY_DAYS_MILLIS),
+            longTerm.durations
         )
 
-        assertEquals("preset_1", TimerPresets.resolveActiveCombination(null, emptyList()).id)
+        // Strict ascending order on every built-in preset
+        TimerPresets.builtInCombinations.forEach { preset ->
+            assertTrue(preset.timer1Millis < preset.timer2Millis && preset.timer2Millis < preset.timer3Millis)
+        }
+
+        // Everyday is default for new installs; legacy IDs migrate cleanly
+        assertEquals("everyday", TimerPresets.resolveActiveCombination(null, emptyList()).id)
+        assertEquals("everyday", TimerPresets.resolveActiveCombination("preset_1", emptyList()).id)
+        assertEquals("extended", TimerPresets.resolveActiveCombination("preset_2", emptyList()).id)
     }
 
     @Test
-    fun `validateCustomCombination enforces name, uniqueness, and 3 valid durations`() {
+    fun `formatDuration keeps 24h and 42h readable without collapsing to 1d`() {
+        assertEquals("15m", TimerPresets.formatDuration(TimerPresets.FIFTEEN_MINUTES_MILLIS))
+        assertEquals("1h", TimerPresets.formatDuration(TimerPresets.ONE_HOUR_MILLIS))
+        assertEquals("6h", TimerPresets.formatDuration(TimerPresets.SIX_HOURS_MILLIS))
+        assertEquals("24h", TimerPresets.formatDuration(TimerPresets.TWENTY_FOUR_HOURS_MILLIS))
+        assertEquals("42h", TimerPresets.formatDuration(42L * TimerPresets.ONE_HOUR_MILLIS))
+        assertEquals("3d", TimerPresets.formatDuration(TimerPresets.THREE_DAYS_MILLIS))
+        assertEquals("7d", TimerPresets.formatDuration(TimerPresets.SEVEN_DAYS_MILLIS))
+        assertEquals("30d", TimerPresets.formatDuration(TimerPresets.THIRTY_DAYS_MILLIS))
+        assertEquals("1h 30m", TimerPresets.formatDuration(90L * TimerPresets.MIN_DURATION_MILLIS))
+    }
+
+    @Test
+    fun `validateCustomCombination enforces name, uniqueness, bounds, and strictly ascending durations`() {
         assertTrue(
             TimerPresets.validateCustomCombination("  ", 60_000L, 120_000L, 180_000L, emptyList())
                 is TimerPresets.CustomValidationResult.Invalid
         )
         assertTrue(
-            TimerPresets.validateCustomCombination("Preset 1", 60_000L, 120_000L, 180_000L, emptyList())
+            TimerPresets.validateCustomCombination("Everyday", 60_000L, 120_000L, 180_000L, emptyList())
+                is TimerPresets.CustomValidationResult.Invalid
+        )
+        // Unsorted / duplicate durations rejected
+        assertTrue(
+            TimerPresets.validateCustomCombination("Unsorted", 180_000L, 120_000L, 240_000L, emptyList())
+                is TimerPresets.CustomValidationResult.Invalid
+        )
+        assertTrue(
+            TimerPresets.validateCustomCombination("Duplicate", 120_000L, 120_000L, 240_000L, emptyList())
                 is TimerPresets.CustomValidationResult.Invalid
         )
         assertTrue(
             TimerPresets.validateCustomCombination("BadZero", 0L, 120_000L, 180_000L, emptyList())
                 is TimerPresets.CustomValidationResult.Invalid
-        )
-        assertTrue(
-            TimerPresets.validateCustomCombination(
-                "TooLong",
-                60_000L,
-                120_000L,
-                TimerPresets.MAX_DURATION_MILLIS + 60_000L,
-                emptyList()
-            ) is TimerPresets.CustomValidationResult.Invalid
         )
         assertTrue(
             TimerPresets.validateCustomCombination(
@@ -101,17 +126,18 @@ class TimerPresetsUnitTest {
         val repo = PreferencesRepository(dataStore)
         val initial = repo.preferencesFlow.first()
         assertEquals(TimerPresets.SEVEN_DAYS_MILLIS, initial.defaultTimerMillis)
-        assertEquals("preset_1", initial.selectedTimerPresetId)
+        assertEquals("everyday", initial.selectedTimerPresetId)
 
-        // Switching to Preset 2 propagates all 3 durations
-        repo.selectTimerPreset(TimerPresets.builtInCombinations[1])
-        val afterPreset2 = repo.preferencesFlow.first()
-        assertEquals("preset_2", afterPreset2.selectedTimerPresetId)
-        assertEquals(TimerPresets.builtInCombinations[1].durations, afterPreset2.activeTimerCombination.durations)
+        // Switching to Extended propagates all 3 durations
+        val extended = TimerPresets.builtInCombinations.first { it.id == "extended" }
+        repo.selectTimerPreset(extended)
+        val afterExtended = repo.preferencesFlow.first()
+        assertEquals("extended", afterExtended.selectedTimerPresetId)
+        assertEquals(extended.durations, afterExtended.activeTimerCombination.durations)
 
         // Built-in preset cannot be deleted
-        repo.deleteCustomTimerPreset("preset_2")
-        assertEquals("preset_2", repo.preferencesFlow.first().selectedTimerPresetId)
+        repo.deleteCustomTimerPreset("extended")
+        assertEquals("extended", repo.preferencesFlow.first().selectedTimerPresetId)
 
         // Create custom 3-duration preset
         val saved = repo.saveCustomTimerPreset(
@@ -146,10 +172,10 @@ class TimerPresetsUnitTest {
         assertEquals("Deep Focus", afterEdit.activeTimerCombination.name)
         assertEquals(3L * TimerPresets.ONE_HOUR_MILLIS, afterEdit.activeTimerCombination.timer2Millis)
 
-        // Deleting selected custom preset falls back to Preset 1
+        // Deleting selected custom preset falls back to Everyday
         repo.deleteCustomTimerPreset(saved.preset.id)
         val afterDelete = repo.preferencesFlow.first()
         assertTrue(afterDelete.customTimerPresets.isEmpty())
-        assertEquals("preset_1", afterDelete.selectedTimerPresetId)
+        assertEquals("everyday", afterDelete.selectedTimerPresetId)
     }
 }

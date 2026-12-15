@@ -567,91 +567,112 @@ fun SettingsScreen(
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             val activeCombination = preferences.activeTimerCombination
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text(
-                                        text = "Timer preset combination",
-                                        style = MaterialTheme.typography.titleSmall
-                                    )
-                                    Text(
-                                        text = "Active: ${activeCombination.name} (${activeCombination.durations.joinToString(" · ") { TimerPresets.formatDuration(it) }})",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                ShotBinCountPill(
-                                    text = TimerPresets.formatDuration(preferences.defaultTimerMillis),
-                                    containerColor = LocalShotBinColors.current.timerContainer,
-                                    contentColor = LocalShotBinColors.current.onTimerContainer
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Timer preset combination",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    text = "Choose three expiry durations available when managing screenshots.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
 
-                            // Built-in & custom 3-duration combinations
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            // Built-in & custom 3-duration combination cards
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 TimerPresets.allCombinations(preferences.customTimerPresets).forEach { combination ->
                                     val isSelected = activeCombination.id == combination.id
-                                    val comboSummary = combination.durations.joinToString(" · ") {
-                                        TimerPresets.formatDuration(it)
-                                    }
-                                    Row(
+                                    androidx.compose.material3.Surface(
+                                        shape = ShotBinTokens.CompactCardShape,
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerLow
+                                        },
+                                        border = androidx.compose.foundation.BorderStroke(
+                                            width = if (isSelected) 1.5.dp else 1.dp,
+                                            color = if (isSelected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                            }
+                                        ),
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .clickable { onSelectTimerPreset(combination) }
-                                            .padding(vertical = 4.dp)
-                                            .testTag("settings_preset_combo_${combination.id}"),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                            .testTag("settings_preset_combo_${combination.id}")
                                     ) {
                                         Row(
-                                            modifier = Modifier.weight(1f),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
                                         ) {
-                                            RadioButton(
-                                                selected = isSelected,
-                                                onClick = { onSelectTimerPreset(combination) }
-                                            )
-                                            Column {
-                                                Text(
-                                                    text = combination.name,
-                                                    style = MaterialTheme.typography.bodyMedium,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                Text(
-                                                    text = comboSummary,
-                                                    style = TimerMonoStyle,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
+                                            Column(
+                                                modifier = Modifier.weight(1f),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Text(
+                                                        text = combination.name,
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    if (isSelected) {
+                                                        ShotBinCountPill(
+                                                            text = "Active",
+                                                            containerColor = MaterialTheme.colorScheme.primary,
+                                                            contentColor = MaterialTheme.colorScheme.onPrimary
+                                                        )
+                                                    }
+                                                }
+                                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                    combination.durations.forEach { d ->
+                                                        ShotBinCountPill(
+                                                            text = TimerPresets.formatDuration(d),
+                                                            containerColor = LocalShotBinColors.current.timerContainer,
+                                                            contentColor = LocalShotBinColors.current.onTimerContainer
+                                                        )
+                                                    }
+                                                }
                                             }
-                                        }
-                                        if (combination.isCustom) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                IconButton(
-                                                    onClick = {
-                                                        editingCustomPreset = combination
-                                                        showCreateCustomPresetDialog = true
-                                                    },
-                                                    modifier = Modifier.testTag("settings_edit_custom_preset_${combination.id}")
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.Edit,
-                                                        contentDescription = "Edit ${combination.name}"
-                                                    )
+                                            if (combination.isCustom) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    IconButton(
+                                                        onClick = {
+                                                            editingCustomPreset = combination
+                                                            showCreateCustomPresetDialog = true
+                                                        },
+                                                        modifier = Modifier.testTag("settings_edit_custom_preset_${combination.id}")
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.Edit,
+                                                            contentDescription = "Edit ${combination.name}"
+                                                        )
+                                                    }
+                                                    IconButton(
+                                                        onClick = { onDeleteCustomTimerPreset(combination.id) },
+                                                        modifier = Modifier.testTag("settings_delete_custom_preset_${combination.id}")
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.DeleteOutline,
+                                                            contentDescription = "Delete ${combination.name}"
+                                                        )
+                                                    }
                                                 }
-                                                IconButton(
-                                                    onClick = { onDeleteCustomTimerPreset(combination.id) },
-                                                    modifier = Modifier.testTag("settings_delete_custom_preset_${combination.id}")
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.DeleteOutline,
-                                                        contentDescription = "Delete ${combination.name}"
-                                                    )
-                                                }
+                                            } else if (isSelected) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.CheckCircle,
+                                                    contentDescription = "${combination.name} active",
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
                                             }
                                         }
                                     }
