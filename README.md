@@ -48,7 +48,17 @@ ShotBin runs completely offline for screenshot management (network access is use
 
 ## Screenshots
 
-Screenshots will be added in a future documentation update.
+| Home Dashboard | Inbox Swipe |
+| :---: | :---: |
+| <img src="screenshots/home-dashboard.jpg" alt="ShotBin Home Dashboard" width="240" /> | <img src="screenshots/inbox-swipe.jpg" alt="ShotBin Inbox Swipe" width="240" /> |
+
+| Appearance (Light) | Appearance (Dark) |
+| :---: | :---: |
+| <img src="screenshots/settings-appearance-light.jpg" alt="Settings Appearance Light" width="240" /> | <img src="screenshots/settings-appearance-dark.jpg" alt="Settings Appearance Dark" width="240" /> |
+
+| Cleanup Behaviour | Permissions & Diagnostics |
+| :---: | :---: |
+| <img src="screenshots/settings-cleanup.jpg" alt="Settings Cleanup Behaviour" width="240" /> | <img src="screenshots/settings-permissions.jpg" alt="Settings Permissions and Diagnostics" width="240" /> |
 
 ## Installation
 
