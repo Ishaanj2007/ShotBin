@@ -212,7 +212,19 @@ class MainActivity : ComponentActivity() {
                         }
                         ShotBinEffect.OpenUnknownSourcesSettings -> {
                             val installer = (application as ShotBinApplication).container.apkInstaller
-                            runCatching { startActivity(installer.createUnknownSourcesSettingsIntent()) }
+                            try {
+                                startActivity(installer.createUnknownSourcesSettingsIntent())
+                            } catch (_: android.content.ActivityNotFoundException) {
+                                snackbarHostState.showSnackbar(
+                                    message = "Could not open Install unknown apps settings on this device.",
+                                    duration = SnackbarDuration.Short
+                                )
+                            } catch (_: Exception) {
+                                snackbarHostState.showSnackbar(
+                                    message = "Unable to open installation permission settings.",
+                                    duration = SnackbarDuration.Short
+                                )
+                            }
                         }
                     }
                 }
@@ -625,6 +637,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         (application as ShotBinApplication).container.popupDeliveryCoordinator.setForegroundResumed(true)
         viewModel.onAppForeground()
+        viewModel.onReturnFromInstallPermissionSettings()
         viewModel.checkForUpdatesOnForeground()
     }
 

@@ -320,6 +320,7 @@ class ShotBinViewModel(
     private var activeConsentRequest: PendingDeletionApproval? = null
     private var activeUpdateCheckJob: Job? = null
     private var activeUpdateDownloadJob: Job? = null
+    private var pendingUnknownSourcesResume: Boolean = false
     private var swipeFeedbackJob: Job? = null
     private var undoTrashExpiryJob: Job? = null
     private val stagingOperationInProgressIds = MutableStateFlow<Set<Long>>(emptySet())
@@ -2183,8 +2184,35 @@ class ShotBinViewModel(
     }
 
     fun requestUnknownSourcesSettings() {
+        pendingUnknownSourcesResume = true
         viewModelScope.launch {
             _effects.emit(ShotBinEffect.OpenUnknownSourcesSettings)
+        }
+    }
+
+    /**
+     * Rechecks unknown-sources permission once when returning from Android Settings.
+     * Avoids endless retries if the user declined the permission.
+     */
+    fun onReturnFromInstallPermissionSettings() {
+        if (!pendingUnknownSourcesResume) return
+        pendingUnknownSourcesResume = false
+
+        val pendingState = updateUiState.value.downloadState as? UpdateDownloadState.RequiresInstallPermission
+            ?: return
+        val file = File(pendingState.apkFilePath)
+        if (!file.exists()) {
+            updateUiState.update { it.copy(downloadState = UpdateDownloadState.Idle) }
+            return
+        }
+
+        if (container.apkInstaller.canRequestPackageInstalls()) {
+            viewModelScope.launch {
+                updateUiState.update {
+                    it.copy(downloadState = UpdateDownloadState.ReadyToInstall(pendingState.apkFilePath))
+                }
+                _effects.emit(ShotBinEffect.LaunchApkInstaller(pendingState.apkFilePath))
+            }
         }
     }
 
