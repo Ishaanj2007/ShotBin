@@ -354,10 +354,39 @@ class ShotBinViewModel(
                 val validCached = stored.cachedUpdate?.takeIf {
                     VersionComparator.isNewer(it.tagName, installed)
                 }
+                val recoveredDownloadState = if (
+                    validCached != null &&
+                    updateUiState.value.downloadState is UpdateDownloadState.Idle &&
+                    container.apkInstaller.isDirectInstallDeclaredInManifest()
+                ) {
+                    val existingApk = container.updateDownloadManager.findDownloadedApk(validCached.tagName)
+                    if (existingApk != null) {
+                        when (
+                            container.apkInstaller.validateApk(
+                                apkFile = existingApk,
+                                expectedSha256Hex = validCached.apkAsset?.sha256Digest
+                            )
+                        ) {
+                            is ApkValidationResult.Valid -> {
+                                if (container.apkInstaller.canRequestPackageInstalls()) {
+                                    UpdateDownloadState.ReadyToInstall(existingApk.absolutePath)
+                                } else {
+                                    UpdateDownloadState.RequiresInstallPermission(existingApk.absolutePath)
+                                }
+                            }
+                            is ApkValidationResult.Invalid -> UpdateDownloadState.Idle
+                        }
+                    } else {
+                        null
+                    }
+                } else {
+                    null
+                }
                 updateUiState.update { current ->
                     current.copy(
                         availableUpdate = validCached,
-                        lastCheckedAtMillis = stored.lastCheckEpochMillis
+                        lastCheckedAtMillis = stored.lastCheckEpochMillis,
+                        downloadState = recoveredDownloadState ?: current.downloadState
                     )
                 }
             }
@@ -2213,6 +2242,12 @@ class ShotBinViewModel(
                 }
                 _effects.emit(ShotBinEffect.LaunchApkInstaller(pendingState.apkFilePath))
             }
+        }
+    }
+
+    fun onInstallerHandedOff(apkFilePath: String) {
+        updateUiState.update {
+            it.copy(downloadState = UpdateDownloadState.InstallerLaunched(apkFilePath))
         }
     }
 

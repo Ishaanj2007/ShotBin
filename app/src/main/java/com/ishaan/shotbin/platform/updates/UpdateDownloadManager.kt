@@ -1,6 +1,7 @@
 package com.ishaan.shotbin.platform.updates
 
 import android.content.Context
+import android.util.Log
 import com.ishaan.shotbin.BuildConfig
 import com.ishaan.shotbin.data.updates.AppLinks
 import com.ishaan.shotbin.data.updates.UpdateAsset
@@ -13,8 +14,11 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
+import java.net.UnknownHostException
 import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLException
 
 sealed interface ApkDownloadOutcome {
     data class Downloaded(val file: File) : ApkDownloadOutcome
@@ -31,11 +35,22 @@ class UpdateDownloadManager(
     private val context: Context
 ) {
     companion object {
+        private const val TAG = "ShotBinUpdater"
         private const val UPDATES_SUBDIR = "updates"
         private const val CONNECT_TIMEOUT_MS = 15_000
         private const val READ_TIMEOUT_MS = 30_000
         private const val MAX_REDIRECTS = 5
         private const val MAX_APK_BYTES = 150L * 1024L * 1024L // 150 MiB ceiling
+    }
+
+    /**
+     * Returns an existing completed `.apk` file for [tagName] if present (ignores `.part` files).
+     */
+    fun findDownloadedApk(tagName: String): File? {
+        return runCatching {
+            val file = resolveSafeDestinationFile(tagName)
+            if (file.exists() && file.isFile && file.length() >= 4L) file else null
+        }.getOrNull()
     }
 
     fun updatesDirectory(): File {
@@ -129,12 +144,33 @@ class UpdateDownloadManager(
             ApkDownloadOutcome.Downloaded(targetFile)
         } catch (e: CancellationException) {
             tempFile.delete()
+            Log.i(TAG, "Update download cancelled for tag=$tagName")
             throw e
-        } catch (_: IOException) {
+        } catch (e: SSLException) {
             tempFile.delete()
-            ApkDownloadOutcome.Failed("Network error while downloading the update.")
-        } catch (_: Exception) {
+            Log.w(TAG, "SSL failure downloading update for tag=$tagName: ${e.javaClass.simpleName}")
+            ApkDownloadOutcome.Failed("Secure connection (SSL/TLS) failed while downloading the update.")
+        } catch (e: SocketTimeoutException) {
             tempFile.delete()
+            Log.w(TAG, "Timeout downloading update for tag=$tagName")
+            ApkDownloadOutcome.Failed("Connection timed out while downloading the update. Please try again.")
+        } catch (e: UnknownHostException) {
+            tempFile.delete()
+            Log.w(TAG, "Host resolution failed downloading update for tag=$tagName")
+            ApkDownloadOutcome.Failed("Could not reach GitHub. Check your internet connection.")
+        } catch (e: IOException) {
+            tempFile.delete()
+            val msg = e.message.orEmpty().lowercase()
+            val isStorageFull = msg.contains("enospc") || msg.contains("no space")
+            Log.w(TAG, "I/O failure downloading update for tag=$tagName: ${e.javaClass.simpleName}")
+            if (isStorageFull) {
+                ApkDownloadOutcome.Failed("Not enough storage space to download the update.")
+            } else {
+                ApkDownloadOutcome.Failed("Network or storage error while downloading the update.")
+            }
+        } catch (e: Exception) {
+            tempFile.delete()
+            Log.w(TAG, "Unexpected error downloading update for tag=$tagName: ${e.javaClass.simpleName}")
             ApkDownloadOutcome.Failed("Could not complete update download.")
         } finally {
             connection?.disconnect()

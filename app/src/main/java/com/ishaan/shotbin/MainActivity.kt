@@ -200,14 +200,49 @@ class MainActivity : ComponentActivity() {
                         is ShotBinEffect.OpenExternalUrl -> {
                             if (AppLinks.isTrustedGitHubWebUrl(effect.url)) {
                                 val browserIntent = Intent(Intent.ACTION_VIEW, effect.url.toUri())
-                                runCatching { startActivity(browserIntent) }
+                                try {
+                                    startActivity(browserIntent)
+                                } catch (_: android.content.ActivityNotFoundException) {
+                                    snackbarHostState.showSnackbar(
+                                        message = "No browser app found to open this link.",
+                                        duration = SnackbarDuration.Short
+                                    )
+                                } catch (_: Exception) {
+                                    snackbarHostState.showSnackbar(
+                                        message = "Unable to open the release page.",
+                                        duration = SnackbarDuration.Short
+                                    )
+                                }
                             }
                         }
                         is ShotBinEffect.LaunchApkInstaller -> {
                             val installer = (application as ShotBinApplication).container.apkInstaller
                             val intent = installer.createInstallIntent(File(effect.apkFilePath))
-                            if (intent != null) {
-                                runCatching { startActivity(intent) }
+                            if (intent == null) {
+                                snackbarHostState.showSnackbar(
+                                    message = "Downloaded update file is no longer available. Please download again.",
+                                    duration = SnackbarDuration.Short
+                                )
+                            } else {
+                                try {
+                                    startActivity(intent)
+                                    viewModel.onInstallerHandedOff(effect.apkFilePath)
+                                } catch (_: android.content.ActivityNotFoundException) {
+                                    snackbarHostState.showSnackbar(
+                                        message = "Android package installer is unavailable on this device.",
+                                        duration = SnackbarDuration.Short
+                                    )
+                                } catch (_: SecurityException) {
+                                    snackbarHostState.showSnackbar(
+                                        message = "Installation permission is required to launch the installer.",
+                                        duration = SnackbarDuration.Short
+                                    )
+                                } catch (_: Exception) {
+                                    snackbarHostState.showSnackbar(
+                                        message = "Could not start Android's package installer.",
+                                        duration = SnackbarDuration.Short
+                                    )
+                                }
                             }
                         }
                         ShotBinEffect.OpenUnknownSourcesSettings -> {

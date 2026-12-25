@@ -361,9 +361,23 @@ fun UpdateAvailableDialog(
                         }
                     }
 
+                    is UpdateDownloadState.InstallerLaunched -> {
+                        Surface(
+                            shape = ShotBinTokens.ControlShape,
+                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Android installer opened. Confirm the update prompt to finish installing.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
                     UpdateDownloadState.Idle,
-                    is UpdateDownloadState.ReadyToInstall,
-                    is UpdateDownloadState.InstallerLaunched -> Unit
+                    is UpdateDownloadState.ReadyToInstall -> Unit
                 }
 
                 Spacer(modifier = Modifier.height(2.dp))
@@ -395,12 +409,18 @@ fun UpdateAvailableDialog(
                                 .testTag("update_download_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Download,
+                                imageVector = if (directApkInstallSupported) {
+                                    Icons.Rounded.Download
+                                } else {
+                                    Icons.AutoMirrored.Rounded.OpenInNew
+                                },
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Download Update")
+                            Text(
+                                if (directApkInstallSupported) "Download Update" else "Open Release Page"
+                            )
                         }
                     } else {
                         Button(
