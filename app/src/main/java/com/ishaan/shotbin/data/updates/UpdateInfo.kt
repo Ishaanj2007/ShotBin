@@ -49,8 +49,10 @@ sealed interface UpdateDownloadState {
     ) : UpdateDownloadState
     data object Verifying : UpdateDownloadState
     data class ReadyToInstall(val apkFilePath: String) : UpdateDownloadState
+    data class InstallerLaunched(val apkFilePath: String) : UpdateDownloadState
     data class RequiresInstallPermission(val apkFilePath: String) : UpdateDownloadState
     data class DirectInstallUnsupported(val releaseUrl: String, val reason: String) : UpdateDownloadState
+    data object Cancelled : UpdateDownloadState
     data class Failed(val message: String) : UpdateDownloadState
 }
 

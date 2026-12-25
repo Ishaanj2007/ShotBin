@@ -346,8 +346,24 @@ fun UpdateAvailableDialog(
                         }
                     }
 
+                    UpdateDownloadState.Cancelled -> {
+                        Surface(
+                            shape = ShotBinTokens.ControlShape,
+                            color = MaterialTheme.colorScheme.surfaceContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "Download cancelled. Tap Download Update to try again.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
                     UpdateDownloadState.Idle,
-                    is UpdateDownloadState.ReadyToInstall -> Unit
+                    is UpdateDownloadState.ReadyToInstall,
+                    is UpdateDownloadState.InstallerLaunched -> Unit
                 }
 
                 Spacer(modifier = Modifier.height(2.dp))

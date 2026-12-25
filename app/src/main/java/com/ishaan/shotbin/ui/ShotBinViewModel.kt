@@ -2086,7 +2086,10 @@ class ShotBinViewModel(
             return
         }
 
-        activeUpdateDownloadJob?.cancel()
+        if (activeUpdateDownloadJob?.isActive == true) {
+            return
+        }
+
         activeUpdateDownloadJob = viewModelScope.launch(Dispatchers.IO) {
             try {
                 updateUiState.update {
@@ -2161,12 +2164,14 @@ class ShotBinViewModel(
                         }
                     }
                     ApkDownloadOutcome.Cancelled -> {
-                        updateUiState.update { it.copy(downloadState = UpdateDownloadState.Idle) }
+                        updateUiState.update { it.copy(downloadState = UpdateDownloadState.Cancelled) }
                     }
                 }
             } catch (e: CancellationException) {
-                updateUiState.update { it.copy(downloadState = UpdateDownloadState.Idle) }
+                updateUiState.update { it.copy(downloadState = UpdateDownloadState.Cancelled) }
                 throw e
+            } finally {
+                activeUpdateDownloadJob = null
             }
         }
     }
@@ -2174,7 +2179,7 @@ class ShotBinViewModel(
     fun cancelUpdateDownload() {
         activeUpdateDownloadJob?.cancel()
         activeUpdateDownloadJob = null
-        updateUiState.update { it.copy(downloadState = UpdateDownloadState.Idle) }
+        updateUiState.update { it.copy(downloadState = UpdateDownloadState.Cancelled) }
     }
 
     fun requestUnknownSourcesSettings() {
