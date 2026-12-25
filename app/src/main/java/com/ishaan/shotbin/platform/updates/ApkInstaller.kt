@@ -27,16 +27,19 @@ data class ParsedApkMetadata(
     val packageName: String,
     val versionName: String,
     val versionCode: Long,
-    val isDebuggable: Boolean
+    val isDebuggable: Boolean,
+    val signingCertSha256s: Set<String> = emptySet(),
+    val signingHistorySha256s: Set<String> = emptySet()
 )
 
 /**
  * Validates downloaded release APKs (ZIP structure, optional SHA-256 digest, package name match,
- * newer versionCode, non-debuggable release flag) and prepares strictly user-initiated system
- * package installer intents via FileProvider.
+ * newer versionCode, non-debuggable release flag, signing certificate compatibility) and prepares
+ * strictly user-initiated system package installer intents via FileProvider.
  */
 class ApkInstaller(
     private val context: Context,
+    private val installedCertsProvider: () -> Set<String> = { readInstalledSigningCertSha256s(context) },
     private val archiveParser: (File) -> ParsedApkMetadata? = { file -> parseApkWithPackageManager(context, file) }
 ) {
     companion object {
@@ -46,19 +49,69 @@ class ApkInstaller(
 
         fun parseApkWithPackageManager(context: Context, apkFile: File): ParsedApkMetadata? {
             return runCatching {
-                val flags = PackageManager.PackageInfoFlags.of(0L)
+                val flags = PackageManager.PackageInfoFlags.of(
+                    PackageManager.GET_SIGNING_CERTIFICATES.toLong()
+                )
                 val info = context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, flags)
                     ?: return null
                 val pkgName = info.packageName
                 if (pkgName.isBlank()) return null
                 val appFlags = info.applicationInfo?.flags ?: 0
+                val signingInfo = info.signingInfo
+                val currentSigners = signingInfo?.apkContentsSigners.orEmpty()
+                    .map(::sha256HexOfBytes)
+                    .toSet()
+                val historySigners = if (signingInfo?.hasMultipleSigners() == false) {
+                    signingInfo.signingCertificateHistory.orEmpty()
+                        .map(::sha256HexOfBytes)
+                        .toSet()
+                } else {
+                    currentSigners
+                }
                 ParsedApkMetadata(
                     packageName = pkgName,
                     versionName = info.versionName ?: "",
                     versionCode = info.longVersionCode,
-                    isDebuggable = (appFlags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+                    isDebuggable = (appFlags and ApplicationInfo.FLAG_DEBUGGABLE) != 0,
+                    signingCertSha256s = currentSigners,
+                    signingHistorySha256s = historySigners
                 )
             }.getOrNull()
+        }
+
+        fun readInstalledSigningCertSha256s(context: Context): Set<String> {
+            return runCatching {
+                val flags = PackageManager.PackageInfoFlags.of(
+                    PackageManager.GET_SIGNING_CERTIFICATES.toLong()
+                )
+                val info = context.packageManager.getPackageInfo(context.packageName, flags)
+                val signingInfo = info.signingInfo ?: return emptySet()
+                val history = if (!signingInfo.hasMultipleSigners()) {
+                    signingInfo.signingCertificateHistory.orEmpty()
+                } else {
+                    signingInfo.apkContentsSigners.orEmpty()
+                }
+                history.map(::sha256HexOfBytes).toSet()
+            }.getOrDefault(emptySet())
+        }
+
+        private fun sha256HexOfBytes(signature: android.content.pm.Signature): String {
+            val digest = MessageDigest.getInstance("SHA-256")
+            return digest.digest(signature.toByteArray()).joinToString("") { "%02x".format(it) }
+        }
+
+        /**
+         * Returns true when the APK signing identity is compatible with the installed app,
+         * supporting both exact certificate matches and Android signing-key rotation lineage.
+         */
+        fun isSigningCompatible(
+            installedCertSha256s: Set<String>,
+            apkCurrentSha256s: Set<String>,
+            apkHistorySha256s: Set<String> = apkCurrentSha256s
+        ): Boolean {
+            if (installedCertSha256s.isEmpty() || apkCurrentSha256s.isEmpty()) return false
+            val allApkCerts = apkCurrentSha256s + apkHistorySha256s
+            return allApkCerts.any { it in installedCertSha256s }
         }
 
         fun computeSha256Hex(file: File): String {
@@ -133,6 +186,21 @@ class ApkInstaller(
             return ApkValidationResult.Invalid(
                 "Debug-signed APK rejected. Only signed release builds can be installed as updates."
             )
+        }
+
+        val installedCerts = installedCertsProvider()
+        if (installedCerts.isNotEmpty() && metadata.signingCertSha256s.isNotEmpty()) {
+            val compatible = isSigningCompatible(
+                installedCertSha256s = installedCerts,
+                apkCurrentSha256s = metadata.signingCertSha256s,
+                apkHistorySha256s = metadata.signingHistorySha256s
+            )
+            if (!compatible) {
+                apkFile.delete()
+                return ApkValidationResult.Invalid(
+                    "APK signing certificate does not match the installed ShotBin app. Update rejected to protect your data."
+                )
+            }
         }
 
         return ApkValidationResult.Valid(
