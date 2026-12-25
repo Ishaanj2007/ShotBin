@@ -454,8 +454,8 @@ class OnboardingAboutAndUpdateRobolectricTest {
         assertTrue(validResult is ApkValidationResult.Valid)
         assertTrue(validFile.exists())
 
-        // 7. Play-compliant manifest does NOT declare REQUEST_INSTALL_PACKAGES
-        assertFalse(ApkInstaller(context).isDirectInstallDeclaredInManifest())
+        // 7. GitHub Releases sideload manifest declares REQUEST_INSTALL_PACKAGES
+        assertTrue(ApkInstaller(context).isDirectInstallDeclaredInManifest())
     }
 
     // -------------------------------------------------------------------------
