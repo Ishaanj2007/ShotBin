@@ -266,6 +266,7 @@ sealed interface ShotBinEffect {
     data class LaunchDeletionConsent(val request: PendingDeletionApproval) : ShotBinEffect
     data class ShowMessage(val message: String, val showUndoTrash: Boolean = false) : ShotBinEffect
     data class OpenExternalUrl(val url: String) : ShotBinEffect
+    data object ShareApp : ShotBinEffect
     data class LaunchApkInstaller(val apkFilePath: String) : ShotBinEffect
     data object OpenUnknownSourcesSettings : ShotBinEffect
 }
@@ -315,6 +316,9 @@ class ShotBinViewModel(
 
     private val _effects = MutableSharedFlow<ShotBinEffect>(extraBufferCapacity = 8)
     val effects: SharedFlow<ShotBinEffect> = _effects.asSharedFlow()
+
+    private val _showCommunityPrompt = MutableStateFlow(false)
+    val showCommunityPrompt: StateFlow<Boolean> = _showCommunityPrompt.asStateFlow()
 
     @Volatile
     private var activeConsentRequest: PendingDeletionApproval? = null
@@ -2276,10 +2280,61 @@ class ShotBinViewModel(
         }
     }
 
+    // -------------------------------------------------------------------------
+    // Community Engagement Prompt (once per app process unless opted out)
+    // -------------------------------------------------------------------------
+
+    fun maybeShowCommunityPrompt() {
+        val state = uiState.value
+        if (!state.preferencesLoaded) return
+        if (!state.preferences.onboardingCompleted) return
+        if (state.preferences.communityPromptDismissed) return
+        if (communityPromptShownInProcess) return
+        if (state.updateState.showUpdateDialog) return
+        val dl = state.updateState.downloadState
+        if (dl is UpdateDownloadState.Downloading ||
+            dl is UpdateDownloadState.Verifying ||
+            dl is UpdateDownloadState.RequiresInstallPermission
+        ) {
+            return
+        }
+
+        communityPromptShownInProcess = true
+        _showCommunityPrompt.value = true
+    }
+
+    fun dismissCommunityPromptForSession() {
+        _showCommunityPrompt.value = false
+    }
+
+    fun onCommunityPromptStarClick() {
+        _showCommunityPrompt.value = false
+        openExternalGitHubUrl(AppLinks.SOURCE_REPOSITORY_URL)
+    }
+
+    fun onCommunityPromptShareClick() {
+        _showCommunityPrompt.value = false
+        viewModelScope.launch {
+            _effects.emit(ShotBinEffect.ShareApp)
+        }
+    }
+
+    fun dismissCommunityPromptPermanently() {
+        _showCommunityPrompt.value = false
+        viewModelScope.launch(Dispatchers.IO) {
+            container.preferencesRepository.setCommunityPromptDismissed(true)
+        }
+    }
+
     class Factory(private val container: ShotBinContainer) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
             return ShotBinViewModel(container) as T
         }
+    }
+
+    companion object {
+        @Volatile
+        private var communityPromptShownInProcess: Boolean = false
     }
 }

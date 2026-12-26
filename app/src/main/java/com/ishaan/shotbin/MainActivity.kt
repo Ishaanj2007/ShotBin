@@ -215,6 +215,27 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
+                        ShotBinEffect.ShareApp -> {
+                            val shareText = "I've been using ShotBin to manage screenshots automatically. Check it out!\n\nhttps://github.com/Ishaanj2007/ShotBin/releases/latest"
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, shareText)
+                            }
+                            val chooser = Intent.createChooser(sendIntent, "Share ShotBin")
+                            try {
+                                startActivity(chooser)
+                            } catch (_: android.content.ActivityNotFoundException) {
+                                snackbarHostState.showSnackbar(
+                                    message = "No app available to share ShotBin.",
+                                    duration = SnackbarDuration.Short
+                                )
+                            } catch (_: Exception) {
+                                snackbarHostState.showSnackbar(
+                                    message = "Unable to open the share sheet.",
+                                    duration = SnackbarDuration.Short
+                                )
+                            }
+                        }
                         is ShotBinEffect.LaunchApkInstaller -> {
                             val installer = (application as ShotBinApplication).container.apkInstaller
                             val intent = installer.createInstallIntent(File(effect.apkFilePath))
@@ -648,6 +669,37 @@ class MainActivity : ComponentActivity() {
                     // Priority 1 Foreground Activity Popup Host (no TYPE_APPLICATION_OVERLAY over ShotBin itself)
                     val appContainer = (application as ShotBinApplication).container
                     val foregroundPopup by appContainer.popupDeliveryCoordinator.foregroundPopupState.collectAsStateWithLifecycle()
+
+                    // Once-per-process community support dialog (never over onboarding, update, or decision popups)
+                    val showCommunityPrompt by viewModel.showCommunityPrompt.collectAsStateWithLifecycle()
+                    LaunchedEffect(
+                        uiState.preferencesLoaded,
+                        uiState.preferences.onboardingCompleted,
+                        uiState.updateState.showUpdateDialog,
+                        foregroundPopup
+                    ) {
+                        if (uiState.preferencesLoaded &&
+                            uiState.preferences.onboardingCompleted &&
+                            !uiState.updateState.showUpdateDialog &&
+                            foregroundPopup == null
+                        ) {
+                            viewModel.maybeShowCommunityPrompt()
+                        }
+                    }
+
+                    if (showCommunityPrompt &&
+                        !uiState.updateState.showUpdateDialog &&
+                        foregroundPopup == null &&
+                        uiState.detailSheetItem == null &&
+                        uiState.timerPickerTargetIds.isEmpty()
+                    ) {
+                        com.ishaan.shotbin.ui.components.CommunityEngagementDialog(
+                            onStarOnGitHub = viewModel::onCommunityPromptStarClick,
+                            onShareWithFriends = viewModel::onCommunityPromptShareClick,
+                            onDontShowAgain = viewModel::dismissCommunityPromptPermanently,
+                            onDismissSession = viewModel::dismissCommunityPromptForSession
+                        )
+                    }
                     foregroundPopup?.let { popupState ->
                         ForegroundDecisionPopupHost(
                             state = popupState,

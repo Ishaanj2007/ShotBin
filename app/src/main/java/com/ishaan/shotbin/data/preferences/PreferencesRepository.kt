@@ -351,7 +351,8 @@ data class UserPreferences(
     val highestKnownMediaStoreId: Long = 0L,
     val inboxGuideDismissed: Boolean = false,
     val savedGuideDismissed: Boolean = false,
-    val trashGuideDismissed: Boolean = false
+    val trashGuideDismissed: Boolean = false,
+    val communityPromptDismissed: Boolean = false
 ) {
     val activeTimerCombination: TimerPresets.TimerCombinationPreset
         get() = TimerPresets.resolveActiveCombination(selectedTimerPresetId, customTimerPresets)
@@ -397,6 +398,7 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) {
         val INBOX_GUIDE_DISMISSED = booleanPreferencesKey("inbox_guide_dismissed")
         val SAVED_GUIDE_DISMISSED = booleanPreferencesKey("saved_guide_dismissed")
         val TRASH_GUIDE_DISMISSED = booleanPreferencesKey("trash_guide_dismissed")
+        val COMMUNITY_PROMPT_DISMISSED = booleanPreferencesKey("community_prompt_dismissed")
     }
 
     val preferencesFlow: Flow<UserPreferences> = dataStore.data
@@ -451,7 +453,8 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) {
             highestKnownMediaStoreId = prefs[Keys.HIGHEST_KNOWN_MEDIA_STORE_ID] ?: 0L,
             inboxGuideDismissed = prefs[Keys.INBOX_GUIDE_DISMISSED] ?: false,
             savedGuideDismissed = prefs[Keys.SAVED_GUIDE_DISMISSED] ?: false,
-            trashGuideDismissed = prefs[Keys.TRASH_GUIDE_DISMISSED] ?: false
+            trashGuideDismissed = prefs[Keys.TRASH_GUIDE_DISMISSED] ?: false,
+            communityPromptDismissed = prefs[Keys.COMMUNITY_PROMPT_DISMISSED] ?: false
         )
     }
 
@@ -720,6 +723,10 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setTrashGuideDismissed(dismissed: Boolean) {
         dataStore.edit { it[Keys.TRASH_GUIDE_DISMISSED] = dismissed }
+    }
+
+    suspend fun setCommunityPromptDismissed(dismissed: Boolean) {
+        dataStore.edit { it[Keys.COMMUNITY_PROMPT_DISMISSED] = dismissed }
     }
 
     companion object {
