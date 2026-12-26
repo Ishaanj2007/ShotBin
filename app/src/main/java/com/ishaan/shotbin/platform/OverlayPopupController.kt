@@ -31,6 +31,7 @@ import androidx.core.net.toUri
 import androidx.core.view.isVisible
 import com.ishaan.shotbin.R
 import com.ishaan.shotbin.data.local.ScreenshotEntity
+import com.ishaan.shotbin.data.preferences.OverlayLayoutStyle
 import com.ishaan.shotbin.data.preferences.ThemeMode
 import com.ishaan.shotbin.data.preferences.ThemePreset
 import com.ishaan.shotbin.data.preferences.TimerPresets
@@ -134,6 +135,7 @@ data class OverlayPopupPalette(
 data class OverlayPopupDisplayOptions(
     val themePreset: ThemePreset = ThemePreset.LAVENDER_PULSE,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val layoutStyle: OverlayLayoutStyle = OverlayLayoutStyle.DEFAULT,
     val defaultTimerMillis: Long = TimerPresets.TWENTY_FOUR_HOURS_MILLIS,
     val timerChoicesMillis: List<Long> = TimerPresets.defaultCombination.durations,
     val selectedPresetName: String? = null,
@@ -772,7 +774,9 @@ open class OverlayPopupController(
             setPadding(dp(36), dp(36), dp(36), dp(36))
         }
         previewFrame.addView(thumbView)
-        loadPreviewThumbAsync(entity.contentUri, thumbView)
+        if (options.layoutStyle != OverlayLayoutStyle.MINIMAL) {
+            loadPreviewThumbAsync(entity.contentUri, thumbView)
+        }
 
         // ---------------------------------------------------------------------
         // 3. Countdown Text & Smooth Animated Rounded Progress Track
@@ -1349,13 +1353,84 @@ open class OverlayPopupController(
         actionsRow.addView(timerBtn)
         actionsRow.addView(deleteBtn)
 
-        card.addView(dragZone)
-        card.addView(previewFrame)
-        card.addView(countdownRow)
-        card.addView(progressTrack)
-        card.addView(timerPanel)
-        card.addView(customEditorPanel)
-        card.addView(actionsRow)
+        when (options.layoutStyle) {
+            OverlayLayoutStyle.MINIMAL -> {
+                // Intentionally omits screenshot preview for the smallest footprint.
+                card.addView(dragZone)
+                card.addView(countdownRow)
+                card.addView(progressTrack)
+                card.addView(timerPanel)
+                card.addView(customEditorPanel)
+                card.addView(actionsRow)
+            }
+            OverlayLayoutStyle.SPLIT_VIEW -> {
+                val screenMetrics = OverlayPopupBounds.readScreenMetrics(
+                    windowManager = windowManager,
+                    density = context.resources.displayMetrics.density
+                )
+                val isNarrow = screenMetrics.usableWidthPx < dp(320)
+                if (isNarrow) {
+                    card.addView(dragZone)
+                    previewFrame.layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        dp(92)
+                    ).apply { bottomMargin = dp(10) }
+                    card.addView(previewFrame)
+                    card.addView(countdownRow)
+                    card.addView(progressTrack)
+                    card.addView(timerPanel)
+                    card.addView(customEditorPanel)
+                    card.addView(actionsRow)
+                } else {
+                    card.addView(dragZone)
+                    val splitRow = LinearLayout(context).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply { bottomMargin = dp(10) }
+                    }
+                    previewFrame.layoutParams = LinearLayout.LayoutParams(
+                        dp(96),
+                        dp(132)
+                    ).apply { marginEnd = dp(10) }
+                    val rightColumn = LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            0,
+                            LinearLayout.LayoutParams.WRAP_CONTENT,
+                            1f
+                        )
+                    }
+                    rightColumn.addView(countdownRow)
+                    rightColumn.addView(progressTrack)
+                    val fileLabel = TextView(context).apply {
+                        text = entity.displayName.ifBlank { "Screenshot" }
+                        setTextColor(palette.subtitleText)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                        maxLines = 2
+                        ellipsize = TextUtils.TruncateAt.END
+                    }
+                    rightColumn.addView(fileLabel)
+                    splitRow.addView(previewFrame)
+                    splitRow.addView(rightColumn)
+                    card.addView(splitRow)
+                    card.addView(timerPanel)
+                    card.addView(customEditorPanel)
+                    card.addView(actionsRow)
+                }
+            }
+            else -> {
+                card.addView(dragZone)
+                card.addView(previewFrame)
+                card.addView(countdownRow)
+                card.addView(progressTrack)
+                card.addView(timerPanel)
+                card.addView(customEditorPanel)
+                card.addView(actionsRow)
+            }
+        }
         rootContainer.addView(card)
 
         // Re-center accurately once actual height is measured and re-clamp on insets/rotation changes
