@@ -115,11 +115,13 @@ fun DeveloperCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        ShotBinCountPill(
-                            text = config.developerRoleLabel,
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                        if (config.developerRoleLabel.isNotBlank()) {
+                            ShotBinCountPill(
+                                text = config.developerRoleLabel,
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
                         if (!AppLinks.isPlaceholderValue(config.githubUsername)) {
                             Text(
                                 text = "@${config.githubUsername}",

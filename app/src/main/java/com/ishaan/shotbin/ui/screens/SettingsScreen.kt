@@ -1103,7 +1103,7 @@ fun SettingsScreen(
                                     text = if (availableUpdate != null) {
                                         "Update available · Installed v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
                                     } else {
-                                        "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) · Updates, license & privacy"
+                                        "Version ${BuildConfig.VERSION_NAME} (Build ${BuildConfig.VERSION_CODE}) · Developer, updates, license & privacy"
                                     },
                                     style = MaterialTheme.typography.bodySmall
                                 )
@@ -1112,39 +1112,6 @@ fun SettingsScreen(
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                     contentDescription = "Open About ShotBin",
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        )
-
-                        ShotBinInsetDivider()
-
-                        // Dedicated Developer entry linking to Developer & Project Source info
-                        ListItem(
-                            modifier = Modifier
-                                .clickable(onClick = onOpenAbout)
-                                .testTag("settings_developer_button"),
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            leadingContent = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Person,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.secondary
-                                )
-                            },
-                            headlineContent = {
-                                Text("Developer", style = MaterialTheme.typography.titleSmall)
-                            },
-                            supportingContent = {
-                                Text(
-                                    text = "${updateState.linksConfig.developerName} · ${updateState.linksConfig.developerRoleLabel}",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            },
-                            trailingContent = {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                    contentDescription = "Open Developer details",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }

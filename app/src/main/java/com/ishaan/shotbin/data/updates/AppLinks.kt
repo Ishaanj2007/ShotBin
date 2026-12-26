@@ -8,8 +8,8 @@ import java.net.URI
  * and public release-check endpoints.
  */
 object AppLinks {
-    const val DEVELOPER_NAME = "Ishaan"
-    const val DEVELOPER_ROLE_LABEL = "Independent Developer"
+    const val DEVELOPER_NAME = "Ishaan Jadhav"
+    const val DEVELOPER_ROLE_LABEL = ""
 
     const val GITHUB_USERNAME = "ishaanj2007"
     const val REPOSITORY_NAME = "ShotBin"
