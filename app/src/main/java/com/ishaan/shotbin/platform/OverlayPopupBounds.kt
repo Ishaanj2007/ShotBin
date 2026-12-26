@@ -100,6 +100,28 @@ object OverlayPopupBounds {
         )
     }
 
+    fun computeBottomDockPlacement(
+        metrics: PopupScreenMetrics,
+        cardHeightPx: Int = estimatedCardHeightPx(metrics)
+    ): PopupPlacement {
+        val cardWidthPx = computeCardWidthPx(metrics)
+        val effectiveHeight = cardHeightPx.coerceAtLeast(1)
+        val rawX = metrics.usableLeftPx + ((metrics.usableWidthPx - cardWidthPx).coerceAtLeast(0) / 2)
+        val rawY = metrics.usableBottomPx - effectiveHeight
+        val clamped = clampPosition(
+            metrics = metrics,
+            rawX = rawX,
+            rawY = rawY,
+            cardWidthPx = cardWidthPx,
+            cardHeightPx = effectiveHeight
+        )
+        return PopupPlacement(
+            x = clamped.first,
+            y = clamped.second,
+            cardWidthPx = cardWidthPx
+        )
+    }
+
     fun clampPosition(
         metrics: PopupScreenMetrics,
         rawX: Int,

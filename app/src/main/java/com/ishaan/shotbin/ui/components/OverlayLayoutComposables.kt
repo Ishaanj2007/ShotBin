@@ -452,3 +452,193 @@ private fun SplitActionColumn(
         )
     }
 }
+
+/**
+ * Layout 3: PREVIEW FOCUS — Screenshot-first layout with a large constrained preview above actions.
+ */
+@Composable
+fun PreviewFocusOverlayContent(
+    content: OverlayPopupContent,
+    progress: Float,
+    showCustomEditor: Boolean,
+    customMinutes: Int,
+    callbacks: OverlayLayoutCallbacks,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(14.dp)
+            .testTag("overlay_layout_preview_focus"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = content.headingLabel,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            IconButton(
+                onClick = callbacks.onDismiss,
+                modifier = Modifier
+                    .size(40.dp)
+                    .testTag("foreground_popup_dismiss")
+                    .semantics { contentDescription = "Dismiss and keep screenshot" }
+            ) {
+                Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
+        }
+
+        OverlayThumbnail(
+            contentUri = content.contentUri,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(176.dp)
+                .testTag("overlay_preview_image")
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = content.displayName.ifBlank { content.headingLabel },
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = if (content.hasMultipleQueued) {
+                    "${content.queuePosition} of ${content.queueTotal} · Auto-keeps in 5s"
+                } else {
+                    "Choose a cleanup action · Auto-keeps in 5s"
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        LinearProgressIndicator(
+            progress = { progress },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(ShotBinTokens.PillShape)
+        )
+
+        OverlayTimerGrid2x2(
+            choices = content.resolvedTimerChoices(),
+            onSelectTimer = callbacks.onSelectTimer,
+            onCustomClick = callbacks.onToggleCustomEditor
+        )
+
+        if (showCustomEditor) {
+            OverlayCustomMinutesEditor(
+                customMinutes = customMinutes,
+                onMinus = callbacks.onCustomMinus,
+                onPlus = callbacks.onCustomPlus,
+                onApply = callbacks.onCustomApply
+            )
+        }
+
+        OverlayKeepDeleteRow(
+            onKeep = callbacks.onKeep,
+            onDelete = callbacks.onDelete
+        )
+    }
+}
+
+/**
+ * Layout 4: BOTTOM DOCK — Compact floating panel anchored near the bottom of the screen.
+ */
+@Composable
+fun BottomDockOverlayContent(
+    content: OverlayPopupContent,
+    progress: Float,
+    showCustomEditor: Boolean,
+    customMinutes: Int,
+    callbacks: OverlayLayoutCallbacks,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+            .testTag("overlay_layout_bottom_dock"),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            OverlayThumbnail(
+                contentUri = content.contentUri,
+                modifier = Modifier
+                    .size(44.dp)
+                    .testTag("overlay_preview_image")
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = content.headingLabel,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (content.hasMultipleQueued) {
+                        "${content.queuePosition} of ${content.queueTotal} · Auto-keeps in 5s"
+                    } else {
+                        "Auto-keeps in 5s"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            IconButton(
+                onClick = callbacks.onDismiss,
+                modifier = Modifier
+                    .size(40.dp)
+                    .testTag("foreground_popup_dismiss")
+                    .semantics { contentDescription = "Dismiss and keep screenshot" }
+            ) {
+                Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(18.dp))
+            }
+        }
+
+        LinearProgressIndicator(
+            progress = { progress },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .clip(ShotBinTokens.PillShape)
+        )
+
+        OverlayTimerGrid2x2(
+            choices = content.resolvedTimerChoices(),
+            onSelectTimer = callbacks.onSelectTimer,
+            onCustomClick = callbacks.onToggleCustomEditor
+        )
+
+        if (showCustomEditor) {
+            OverlayCustomMinutesEditor(
+                customMinutes = customMinutes,
+                onMinus = callbacks.onCustomMinus,
+                onPlus = callbacks.onCustomPlus,
+                onApply = callbacks.onCustomApply
+            )
+        }
+
+        OverlayKeepDeleteRow(
+            onKeep = callbacks.onKeep,
+            onDelete = callbacks.onDelete
+        )
+    }
+}
