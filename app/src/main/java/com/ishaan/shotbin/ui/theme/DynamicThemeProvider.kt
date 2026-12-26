@@ -1,6 +1,7 @@
 package com.ishaan.shotbin.ui.theme
 
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Build
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -27,8 +28,21 @@ object DynamicThemeProvider {
             return fallback
         }
         return runCatching {
-            if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            val themedContext = configurationContextForNightMode(context, isDark)
+            if (isDark) dynamicDarkColorScheme(themedContext) else dynamicLightColorScheme(themedContext)
         }.getOrElse { fallback }
+    }
+
+    private fun configurationContextForNightMode(context: Context, isDark: Boolean): Context {
+        val currentUiMode = context.resources.configuration.uiMode
+        val desiredNight = if (isDark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+        if ((currentUiMode and Configuration.UI_MODE_NIGHT_MASK) == desiredNight) {
+            return context
+        }
+        val config = Configuration(context.resources.configuration).apply {
+            uiMode = (currentUiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or desiredNight
+        }
+        return context.createConfigurationContext(config)
     }
 
     /**
