@@ -388,7 +388,8 @@ class DecisionQueueCoordinator(
                         defaultTimerMillis = prefs.defaultTimerMillis,
                         correlationId = corrId,
                         timerChoicesMillis = activeCombination.durations,
-                        selectedPresetName = activeCombination.name
+                        selectedPresetName = activeCombination.name,
+                        layoutStyle = prefs.overlayLayoutStyle
                     ) == true
                 ) {
                     diagnostics.record(
@@ -409,6 +410,7 @@ class DecisionQueueCoordinator(
                 val options = OverlayPopupDisplayOptions(
                     themePreset = prefs.themePreset,
                     themeMode = prefs.themeMode,
+                    layoutStyle = prefs.overlayLayoutStyle,
                     defaultTimerMillis = prefs.defaultTimerMillis,
                     timerChoicesMillis = activeCombination.durations,
                     selectedPresetName = activeCombination.name,
@@ -572,6 +574,7 @@ class DecisionQueueCoordinator(
         val options = OverlayPopupDisplayOptions(
             themePreset = prefs.themePreset,
             themeMode = prefs.themeMode,
+            layoutStyle = prefs.overlayLayoutStyle,
             defaultTimerMillis = prefs.defaultTimerMillis,
             timerChoicesMillis = activeCombination.durations,
             selectedPresetName = activeCombination.name,

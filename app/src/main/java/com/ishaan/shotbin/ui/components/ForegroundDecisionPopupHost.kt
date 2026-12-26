@@ -1,31 +1,14 @@
 package com.ishaan.shotbin.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,16 +21,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ishaan.shotbin.data.preferences.OverlayLayoutStyle
 import com.ishaan.shotbin.data.preferences.TimerPresets
 import com.ishaan.shotbin.platform.ForegroundPopupState
+import com.ishaan.shotbin.platform.OverlayPopupContent
 import kotlinx.coroutines.delay
 
 /**
  * Lifecycle-aware in-app Compose popup host used when ShotBin is in the RESUMED foreground state.
- * Starts the 5-second auto-Keep countdown only after the card is actually laid out and visible.
+ * Renders the user's selected [OverlayLayoutStyle] using the shared [OverlayPopupContent] contract
+ * and starts the 5-second auto-Keep countdown only after the card is laid out and visible.
+ *
+ * Locking [remember]ed layout style to `mediaStoreId` guarantees that changing the preference in
+ * Settings applies to the next newly displayed popup without resetting an active countdown.
  */
 @Composable
 fun ForegroundDecisionPopupHost(
@@ -60,14 +47,14 @@ fun ForegroundDecisionPopupHost(
     onVisible: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val activeStyle = remember(state.entity.mediaStoreId) { state.layoutStyle }
     var isVisible by remember(state.entity.mediaStoreId) { mutableStateOf(false) }
     var progress by remember(state.entity.mediaStoreId) { mutableFloatStateOf(1f) }
-    var showTimers by remember(state.entity.mediaStoreId) { mutableStateOf(false) }
     var showCustomEditor by remember(state.entity.mediaStoreId) { mutableStateOf(false) }
     var customMinutes by remember(state.entity.mediaStoreId) { mutableIntStateOf(60) }
 
-    LaunchedEffect(state.entity.mediaStoreId, isVisible, showTimers) {
-        if (!isVisible || showTimers) return@LaunchedEffect
+    LaunchedEffect(state.entity.mediaStoreId, isVisible, showCustomEditor) {
+        if (!isVisible || showCustomEditor) return@LaunchedEffect
         onVisible(state.entity.mediaStoreId)
         val totalMs = 5_000L
         val stepMs = 50L
@@ -80,15 +67,50 @@ fun ForegroundDecisionPopupHost(
         onTimeout(state.entity.mediaStoreId)
     }
 
+    val content = remember(state, activeStyle) {
+        OverlayPopupContent.fromEntity(
+            entity = state.entity,
+            timerChoicesMillis = state.timerChoicesMillis,
+            defaultTimerMillis = state.defaultTimerMillis,
+            selectedPresetName = state.selectedPresetName,
+            layoutStyle = activeStyle,
+            queuePosition = state.queuePosition,
+            queueTotal = state.queueTotal,
+            isPreviewDemo = false
+        )
+    }
+
+    val callbacks = remember(state.entity.mediaStoreId, customMinutes) {
+        OverlayLayoutCallbacks(
+            onKeep = { onKeep(state.entity.mediaStoreId) },
+            onDelete = { onDelete(state.entity.mediaStoreId) },
+            onSelectTimer = { durationMillis -> onSelectTimer(state.entity.mediaStoreId, durationMillis) },
+            onToggleCustomEditor = { showCustomEditor = !showCustomEditor },
+            onDismiss = { onManualDismiss(state.entity.mediaStoreId) },
+            onCustomMinus = { customMinutes = (customMinutes - 15).coerceAtLeast(15) },
+            onCustomPlus = { customMinutes = (customMinutes + 15).coerceAtMost(7 * 24 * 60) },
+            onCustomApply = {
+                onSelectTimer(
+                    state.entity.mediaStoreId,
+                    customMinutes * TimerPresets.MIN_DURATION_MILLIS
+                )
+            }
+        )
+    }
+
+    val isBottomDock = activeStyle == OverlayLayoutStyle.BOTTOM_DOCK
+    val maxCardWidth = if (activeStyle == OverlayLayoutStyle.SPLIT_VIEW) 396.dp else 360.dp
+
     Box(
         modifier = modifier
             .fillMaxSize()
+            .then(if (isBottomDock) Modifier.navigationBarsPadding() else Modifier)
             .padding(16.dp),
-        contentAlignment = Alignment.Center
+        contentAlignment = if (isBottomDock) Alignment.BottomCenter else Alignment.Center
     ) {
         Surface(
             modifier = Modifier
-                .widthIn(max = 360.dp)
+                .widthIn(max = maxCardWidth)
                 .fillMaxWidth()
                 .onGloballyPositioned { coords ->
                     if (coords.size.width > 0 && coords.size.height > 0 && !isVisible) {
@@ -102,132 +124,35 @@ fun ForegroundDecisionPopupHost(
             shadowElevation = 10.dp,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "New screenshot",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (state.queueTotal > 1) {
-                                "1 of ${state.queueTotal} · Auto-keeps in 5s"
-                            } else {
-                                "Auto-keeps in 5s"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(
-                        onClick = { onManualDismiss(state.entity.mediaStoreId) },
-                        modifier = Modifier.testTag("foreground_popup_dismiss")
-                    ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Dismiss")
-                    }
-                }
-
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(4.dp)
+            when (activeStyle) {
+                OverlayLayoutStyle.MINIMAL -> MinimalOverlayContent(
+                    content = content,
+                    progress = progress,
+                    showCustomEditor = showCustomEditor,
+                    customMinutes = customMinutes,
+                    callbacks = callbacks
                 )
-
-                if (showTimers) {
-                    val choices = state.timerChoicesMillis
-                        .take(3)
-                        .ifEmpty { TimerPresets.defaultCombination.durations }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        choices.forEach { durationMillis ->
-                            val shortLabel = TimerPresets.formatDuration(durationMillis)
-                            FilledTonalButton(
-                                onClick = { onSelectTimer(state.entity.mediaStoreId, durationMillis) },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("foreground_popup_timer_$shortLabel")
-                            ) {
-                                Text(shortLabel, maxLines = 1)
-                            }
-                        }
-                        OutlinedButton(
-                            onClick = { showCustomEditor = !showCustomEditor },
-                            modifier = Modifier
-                                .weight(1.1f)
-                                .testTag("foreground_popup_timer_custom")
-                        ) {
-                            Text("Custom", maxLines = 1)
-                        }
-                    }
-                    if (showCustomEditor) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            OutlinedButton(
-                                onClick = { customMinutes = (customMinutes - 15).coerceAtLeast(15) },
-                                modifier = Modifier.testTag("foreground_popup_custom_minus")
-                            ) { Text("-15m") }
-                            Text(
-                                text = TimerPresets.formatDuration(customMinutes * TimerPresets.MIN_DURATION_MILLIS),
-                                style = MaterialTheme.typography.labelLarge
-                            )
-                            OutlinedButton(
-                                onClick = { customMinutes = (customMinutes + 15).coerceAtMost(7 * 24 * 60) },
-                                modifier = Modifier.testTag("foreground_popup_custom_plus")
-                            ) { Text("+15m") }
-                            Button(
-                                onClick = {
-                                    onSelectTimer(
-                                        state.entity.mediaStoreId,
-                                        customMinutes * TimerPresets.MIN_DURATION_MILLIS
-                                    )
-                                },
-                                modifier = Modifier.testTag("foreground_popup_custom_apply")
-                            ) { Text("Apply") }
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Button(
-                        onClick = { onKeep(state.entity.mediaStoreId) },
-                        modifier = Modifier.weight(1f).testTag("foreground_popup_keep")
-                    ) {
-                        Text("Keep")
-                    }
-                    FilledTonalButton(
-                        onClick = { showTimers = !showTimers },
-                        modifier = Modifier.weight(1f).testTag("foreground_popup_timer")
-                    ) {
-                        Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.size(4.dp))
-                        Text("Timer")
-                    }
-                    OutlinedButton(
-                        onClick = { onDelete(state.entity.mediaStoreId) },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                        modifier = Modifier.weight(1f).testTag("foreground_popup_delete")
-                    ) {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
-                    }
-                }
+                OverlayLayoutStyle.SPLIT_VIEW -> SplitViewOverlayContent(
+                    content = content,
+                    progress = progress,
+                    showCustomEditor = showCustomEditor,
+                    customMinutes = customMinutes,
+                    callbacks = callbacks
+                )
+                OverlayLayoutStyle.PREVIEW_FOCUS -> PreviewFocusOverlayContent(
+                    content = content,
+                    progress = progress,
+                    showCustomEditor = showCustomEditor,
+                    customMinutes = customMinutes,
+                    callbacks = callbacks
+                )
+                OverlayLayoutStyle.BOTTOM_DOCK -> BottomDockOverlayContent(
+                    content = content,
+                    progress = progress,
+                    showCustomEditor = showCustomEditor,
+                    customMinutes = customMinutes,
+                    callbacks = callbacks
+                )
             }
         }
     }

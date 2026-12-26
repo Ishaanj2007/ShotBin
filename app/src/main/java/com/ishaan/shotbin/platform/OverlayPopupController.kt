@@ -1361,49 +1361,120 @@ open class OverlayPopupController(
         actionsRow.addView(timerBtn)
         actionsRow.addView(deleteBtn)
 
-        when (options.layoutStyle) {
-            OverlayLayoutStyle.MINIMAL -> {
-                // Intentionally omits screenshot preview for the smallest footprint.
-                card.addView(dragZone)
-                card.addView(countdownRow)
-                card.addView(progressTrack)
-                card.addView(timerPanel)
-                card.addView(customEditorPanel)
-                card.addView(actionsRow)
-            }
-            OverlayLayoutStyle.SPLIT_VIEW -> {
-                val screenMetrics = OverlayPopupBounds.readScreenMetrics(
-                    windowManager = windowManager,
-                    density = context.resources.displayMetrics.density
-                )
-                val isNarrow = screenMetrics.usableWidthPx < dp(320)
-                if (isNarrow) {
+        val layoutApplied = runCatching {
+            when (options.layoutStyle) {
+                OverlayLayoutStyle.MINIMAL -> {
+                    // Intentionally omits screenshot preview for the smallest footprint.
                     card.addView(dragZone)
-                    previewFrame.layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        dp(92)
-                    ).apply { bottomMargin = dp(10) }
-                    card.addView(previewFrame)
                     card.addView(countdownRow)
                     card.addView(progressTrack)
                     card.addView(timerPanel)
                     card.addView(customEditorPanel)
                     card.addView(actionsRow)
-                } else {
+                }
+                OverlayLayoutStyle.SPLIT_VIEW -> {
+                    val screenMetrics = OverlayPopupBounds.readScreenMetrics(
+                        windowManager = windowManager,
+                        density = context.resources.displayMetrics.density
+                    )
+                    val isNarrow = screenMetrics.usableWidthPx < dp(320)
+                    if (isNarrow) {
+                        card.addView(dragZone)
+                        previewFrame.layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            dp(92)
+                        ).apply { bottomMargin = dp(10) }
+                        card.addView(previewFrame)
+                        card.addView(countdownRow)
+                        card.addView(progressTrack)
+                        card.addView(timerPanel)
+                        card.addView(customEditorPanel)
+                        card.addView(actionsRow)
+                    } else {
+                        card.addView(dragZone)
+                        val splitRow = LinearLayout(context).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            layoutParams = LinearLayout.LayoutParams(
+                                LinearLayout.LayoutParams.MATCH_PARENT,
+                                LinearLayout.LayoutParams.WRAP_CONTENT
+                            ).apply { bottomMargin = dp(10) }
+                        }
+                        previewFrame.layoutParams = LinearLayout.LayoutParams(
+                            dp(96),
+                            dp(132)
+                        ).apply { marginEnd = dp(10) }
+                        val rightColumn = LinearLayout(context).apply {
+                            orientation = LinearLayout.VERTICAL
+                            layoutParams = LinearLayout.LayoutParams(
+                                0,
+                                LinearLayout.LayoutParams.WRAP_CONTENT,
+                                1f
+                            )
+                        }
+                        rightColumn.addView(countdownRow)
+                        rightColumn.addView(progressTrack)
+                        val fileLabel = TextView(context).apply {
+                            text = entity.displayName.ifBlank { "Screenshot" }
+                            setTextColor(palette.subtitleText)
+                            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                            maxLines = 2
+                            ellipsize = TextUtils.TruncateAt.END
+                        }
+                        rightColumn.addView(fileLabel)
+                        splitRow.addView(previewFrame)
+                        splitRow.addView(rightColumn)
+                        card.addView(splitRow)
+                        card.addView(timerPanel)
+                        card.addView(customEditorPanel)
+                        card.addView(actionsRow)
+                    }
+                }
+                OverlayLayoutStyle.PREVIEW_FOCUS -> {
+                    val screenMetrics = OverlayPopupBounds.readScreenMetrics(
+                        windowManager = windowManager,
+                        density = context.resources.displayMetrics.density
+                    )
+                    val maxPreviewPx = (screenMetrics.usableHeightPx * 0.28f).roundToInt()
+                        .coerceIn(dp(116), dp(176))
+                    previewFrame.layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        maxPreviewPx
+                    ).apply { bottomMargin = dp(10) }
                     card.addView(dragZone)
-                    val splitRow = LinearLayout(context).apply {
+                    card.addView(previewFrame)
+                    val fileLabel = TextView(context).apply {
+                        text = entity.displayName.ifBlank { "Screenshot" }
+                        setTextColor(palette.subtitleText)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                        maxLines = 1
+                        ellipsize = TextUtils.TruncateAt.END
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply { bottomMargin = dp(6) }
+                    }
+                    card.addView(fileLabel)
+                    card.addView(countdownRow)
+                    card.addView(progressTrack)
+                    card.addView(timerPanel)
+                    card.addView(customEditorPanel)
+                    card.addView(actionsRow)
+                }
+                OverlayLayoutStyle.BOTTOM_DOCK -> {
+                    val dockTopRow = LinearLayout(context).apply {
                         orientation = LinearLayout.HORIZONTAL
                         gravity = Gravity.CENTER_VERTICAL
                         layoutParams = LinearLayout.LayoutParams(
                             LinearLayout.LayoutParams.MATCH_PARENT,
                             LinearLayout.LayoutParams.WRAP_CONTENT
-                        ).apply { bottomMargin = dp(10) }
+                        ).apply { bottomMargin = dp(8) }
                     }
                     previewFrame.layoutParams = LinearLayout.LayoutParams(
-                        dp(96),
-                        dp(132)
+                        dp(48),
+                        dp(48)
                     ).apply { marginEnd = dp(10) }
-                    val rightColumn = LinearLayout(context).apply {
+                    val dockTitleCol = LinearLayout(context).apply {
                         orientation = LinearLayout.VERTICAL
                         layoutParams = LinearLayout.LayoutParams(
                             0,
@@ -1411,96 +1482,39 @@ open class OverlayPopupController(
                             1f
                         )
                     }
-                    rightColumn.addView(countdownRow)
-                    rightColumn.addView(progressTrack)
-                    val fileLabel = TextView(context).apply {
-                        text = entity.displayName.ifBlank { "Screenshot" }
-                        setTextColor(palette.subtitleText)
-                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                        maxLines = 2
+                    val dockTitle = TextView(context).apply {
+                        text = if (options.isPreviewDemo) "Popup preview" else "Screenshot captured"
+                        setTextColor(palette.titleText)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
+                        setTypeface(Typeface.DEFAULT_BOLD)
+                        maxLines = 1
                         ellipsize = TextUtils.TruncateAt.END
                     }
-                    rightColumn.addView(fileLabel)
-                    splitRow.addView(previewFrame)
-                    splitRow.addView(rightColumn)
-                    card.addView(splitRow)
+                    dockTitleCol.addView(dockTitle)
+                    dockTitleCol.addView(countdownRow)
+                    (closeBtn.parent as? android.view.ViewGroup)?.removeView(closeBtn)
+                    dockTopRow.addView(previewFrame)
+                    dockTopRow.addView(dockTitleCol)
+                    dockTopRow.addView(closeBtn)
+                    card.addView(dockTopRow)
+                    card.addView(progressTrack)
                     card.addView(timerPanel)
                     card.addView(customEditorPanel)
                     card.addView(actionsRow)
                 }
             }
-            OverlayLayoutStyle.PREVIEW_FOCUS -> {
-                val screenMetrics = OverlayPopupBounds.readScreenMetrics(
-                    windowManager = windowManager,
-                    density = context.resources.displayMetrics.density
-                )
-                val maxPreviewPx = (screenMetrics.usableHeightPx * 0.28f).roundToInt()
-                    .coerceIn(dp(116), dp(176))
-                previewFrame.layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    maxPreviewPx
-                ).apply { bottomMargin = dp(10) }
-                card.addView(dragZone)
-                card.addView(previewFrame)
-                val fileLabel = TextView(context).apply {
-                    text = entity.displayName.ifBlank { "Screenshot" }
-                    setTextColor(palette.subtitleText)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { bottomMargin = dp(6) }
+        }
+        if (layoutApplied.isFailure) {
+            android.util.Log.w(
+                "ShotBinOverlay",
+                "Failed to render layout=${options.layoutStyle.id}; falling back to default"
+            )
+            card.removeAllViews()
+            listOf(dragZone, previewFrame, countdownRow, progressTrack, timerPanel, customEditorPanel, actionsRow)
+                .forEach { v ->
+                    (v.parent as? android.view.ViewGroup)?.removeView(v)
+                    card.addView(v)
                 }
-                card.addView(fileLabel)
-                card.addView(countdownRow)
-                card.addView(progressTrack)
-                card.addView(timerPanel)
-                card.addView(customEditorPanel)
-                card.addView(actionsRow)
-            }
-            OverlayLayoutStyle.BOTTOM_DOCK -> {
-                val dockTopRow = LinearLayout(context).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { bottomMargin = dp(8) }
-                }
-                previewFrame.layoutParams = LinearLayout.LayoutParams(
-                    dp(48),
-                    dp(48)
-                ).apply { marginEnd = dp(10) }
-                val dockTitleCol = LinearLayout(context).apply {
-                    orientation = LinearLayout.VERTICAL
-                    layoutParams = LinearLayout.LayoutParams(
-                        0,
-                        LinearLayout.LayoutParams.WRAP_CONTENT,
-                        1f
-                    )
-                }
-                val dockTitle = TextView(context).apply {
-                    text = if (options.isPreviewDemo) "Popup preview" else "Screenshot captured"
-                    setTextColor(palette.titleText)
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
-                    setTypeface(Typeface.DEFAULT_BOLD)
-                    maxLines = 1
-                    ellipsize = TextUtils.TruncateAt.END
-                }
-                dockTitleCol.addView(dockTitle)
-                dockTitleCol.addView(countdownRow)
-                (closeBtn.parent as? android.view.ViewGroup)?.removeView(closeBtn)
-                dockTopRow.addView(previewFrame)
-                dockTopRow.addView(dockTitleCol)
-                dockTopRow.addView(closeBtn)
-                card.addView(dockTopRow)
-                card.addView(progressTrack)
-                card.addView(timerPanel)
-                card.addView(customEditorPanel)
-                card.addView(actionsRow)
-            }
         }
         rootContainer.addView(card)
 
