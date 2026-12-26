@@ -94,23 +94,24 @@ data class OverlayPopupPalette(
                 preset = preset,
                 isDark = isDark
             )
-            return fromColorScheme(scheme, semanticColorsFrom(scheme))
+            return fromColorScheme(scheme, semanticColorsFrom(scheme), isDark = isDark)
         }
 
         fun fromColorScheme(
             scheme: ColorScheme,
-            semantic: ShotBinSemanticColors = semanticColorsFrom(scheme)
+            semantic: ShotBinSemanticColors = semanticColorsFrom(scheme),
+            isDark: Boolean = isDarkColor(scheme.surface.toArgb())
         ): OverlayPopupPalette = OverlayPopupPalette(
-            cardSurface = scheme.surfaceContainerHigh.toArgb(),
-            cardStroke = withAlpha(scheme.outlineVariant.toArgb(), 180),
+            cardSurface = (if (isDark) scheme.surfaceContainerHigh else scheme.surface).toArgb(),
+            cardStroke = withAlpha(scheme.outlineVariant.toArgb(), if (isDark) 180 else 210),
             dragHandle = withAlpha(scheme.onSurfaceVariant.toArgb(), 110),
             badgeBg = scheme.primaryContainer.toArgb(),
             badgeIcon = scheme.onPrimaryContainer.toArgb(),
             titleText = scheme.onSurface.toArgb(),
             subtitleText = scheme.onSurfaceVariant.toArgb(),
-            closeBg = scheme.surfaceContainerHighest.toArgb(),
+            closeBg = (if (isDark) scheme.surfaceContainerHighest else scheme.surfaceContainer).toArgb(),
             closeTint = scheme.onSurfaceVariant.toArgb(),
-            previewBg = scheme.surfaceContainer.toArgb(),
+            previewBg = (if (isDark) scheme.surfaceContainer else scheme.surfaceContainerLow).toArgb(),
             previewStroke = withAlpha(scheme.outlineVariant.toArgb(), 140),
             trackBg = scheme.surfaceContainerHighest.toArgb(),
             progressFill = scheme.primary.toArgb(),
@@ -120,12 +121,19 @@ data class OverlayPopupPalette(
             timerText = scheme.onPrimary.toArgb(),
             deleteBg = scheme.errorContainer.toArgb(),
             deleteText = scheme.onErrorContainer.toArgb(),
-            chipBg = scheme.surfaceContainerHighest.toArgb(),
+            chipBg = (if (isDark) scheme.surfaceContainerHighest else scheme.surfaceContainer).toArgb(),
             chipText = scheme.onSurface.toArgb(),
-            chipStroke = withAlpha(scheme.outline.toArgb(), 120),
+            chipStroke = withAlpha(scheme.outline.toArgb(), if (isDark) 120 else 110),
             queueBadgeBg = scheme.tertiaryContainer.toArgb(),
             queueBadgeText = scheme.onTertiaryContainer.toArgb()
         )
+
+        private fun isDarkColor(argb: Int): Boolean {
+            val r = ((argb shr 16) and 0xFF) / 255.0
+            val g = ((argb shr 8) and 0xFF) / 255.0
+            val b = (argb and 0xFF) / 255.0
+            return (0.2126 * r + 0.7152 * g + 0.0722 * b) < 0.5
+        }
 
         private fun withAlpha(argb: Int, alpha: Int): Int =
             (alpha.coerceIn(0, 255) shl 24) or (argb and 0x00FFFFFF)
@@ -415,11 +423,27 @@ open class OverlayPopupController(
         removeCurrentViewImmediately()
         var createdView: View? = null
         val outcome = runCatching {
+            val isSystemDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+            val resolvedIsDark = when (options.themeMode) {
+                ThemeMode.SYSTEM -> isSystemDark
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
             val palette = OverlayPopupPalette.fromShotBinTheme(
                 context = context,
                 preset = options.themePreset,
                 themeMode = options.themeMode
             )
+            if (com.ishaan.shotbin.BuildConfig.DEBUG) {
+                android.util.Log.d(
+                    "ShotBinOverlay",
+                    "attach preset=${options.themePreset.name} mode=${options.themeMode.name} " +
+                        "isDark=$resolvedIsDark layout=${options.layoutStyle.id} " +
+                        "card=#%08X preview=#%08X primary=#%08X"
+                            .format(palette.cardSurface, palette.previewBg, palette.progressFill)
+                )
+            }
             val metrics = OverlayPopupBounds.readScreenMetrics(
                 windowManager = windowManager,
                 density = context.resources.displayMetrics.density

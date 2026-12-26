@@ -26,8 +26,10 @@ class OverlayThemeSupportUnitTest {
             // Light vs Dark card surfaces are distinct
             assertNotEquals("Card surface must differ for $preset", lightPalette.cardSurface, darkPalette.cardSurface)
 
-            // Exact token propagation
-            assertEquals(lightScheme.surfaceContainerHigh.toArgb(), lightPalette.cardSurface)
+            // Exact token propagation: bright crisp hierarchy in Light, elevated hierarchy in Dark
+            assertEquals(lightScheme.surface.toArgb(), lightPalette.cardSurface)
+            assertEquals(lightScheme.surfaceContainerLow.toArgb(), lightPalette.previewBg)
+            assertEquals(lightScheme.surfaceContainer.toArgb(), lightPalette.chipBg)
             assertEquals(lightScheme.onSurface.toArgb(), lightPalette.titleText)
             assertEquals(lightScheme.primary.toArgb(), lightPalette.progressFill)
             assertEquals(lightScheme.primary.toArgb(), lightPalette.timerBg)
@@ -36,6 +38,8 @@ class OverlayThemeSupportUnitTest {
             assertEquals(lightScheme.onErrorContainer.toArgb(), lightPalette.deleteText)
 
             assertEquals(darkScheme.surfaceContainerHigh.toArgb(), darkPalette.cardSurface)
+            assertEquals(darkScheme.surfaceContainer.toArgb(), darkPalette.previewBg)
+            assertEquals(darkScheme.surfaceContainerHighest.toArgb(), darkPalette.chipBg)
             assertEquals(darkScheme.onSurface.toArgb(), darkPalette.titleText)
             assertEquals(darkScheme.primary.toArgb(), darkPalette.progressFill)
             assertEquals(darkScheme.primary.toArgb(), darkPalette.timerBg)
@@ -43,7 +47,6 @@ class OverlayThemeSupportUnitTest {
 
             // Unselected chips never use near-black surfaceContainerLowest in dark mode
             assertNotEquals(darkScheme.surfaceContainerLowest.toArgb(), darkPalette.chipBg)
-            assertEquals(darkScheme.surfaceContainerHighest.toArgb(), darkPalette.chipBg)
         }
     }
 
