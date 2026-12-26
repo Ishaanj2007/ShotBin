@@ -1,7 +1,6 @@
 package com.ishaan.shotbin.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -44,14 +43,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ishaan.shotbin.BuildConfig
-import com.ishaan.shotbin.R
 import com.ishaan.shotbin.data.updates.AppLinks
 import com.ishaan.shotbin.ui.UpdateUiState
 import com.ishaan.shotbin.ui.components.DeveloperCard
@@ -144,29 +140,11 @@ fun AboutScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Surface(
-                            shape = ShotBinTokens.CardShape,
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(
-                                1.dp,
-                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                            ),
-                            modifier = Modifier.size(76.dp)
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier.padding(8.dp)
-                            ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.shotbin_logo),
-                                    contentDescription = "ShotBin logo",
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .testTag("about_brand_logo")
-                                )
-                            }
-                        }
+                        com.ishaan.shotbin.ui.components.ShotBinBrandLogo(
+                            size = 72.dp,
+                            contentDescription = "ShotBin logo",
+                            modifier = Modifier.testTag("about_brand_logo")
+                        )
 
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,

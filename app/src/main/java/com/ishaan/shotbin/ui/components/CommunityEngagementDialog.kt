@@ -52,27 +52,10 @@ fun CommunityEngagementDialog(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = ShotBinTokens.HeroShape,
         icon = {
-            Surface(
-                shape = ShotBinTokens.ControlShape,
-                color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                border = BorderStroke(
-                    1.dp,
-                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
-                ),
-                modifier = Modifier.size(56.dp)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(6.dp)
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.shotbin_logo),
-                        contentDescription = "ShotBin logo",
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-            }
+            ShotBinBrandLogo(
+                size = 56.dp,
+                contentDescription = "ShotBin logo"
+            )
         },
         title = {
             Text(

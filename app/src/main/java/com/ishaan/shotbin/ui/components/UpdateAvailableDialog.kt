@@ -17,7 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.AutoDelete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.InstallMobile
@@ -81,20 +80,10 @@ fun UpdateAvailableDialog(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = ShotBinTokens.HeroShape,
         icon = {
-            Surface(
-                shape = ShotBinTokens.ControlShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
-                modifier = Modifier.size(44.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoDelete,
-                        contentDescription = "ShotBin",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
+            ShotBinBrandLogo(
+                size = 48.dp,
+                contentDescription = "ShotBin logo"
+            )
         },
         title = {
             Column(
