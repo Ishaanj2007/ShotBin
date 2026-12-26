@@ -172,15 +172,15 @@ private fun OverlayLayoutWireframePreview(
     style: OverlayLayoutStyle,
     isSelected: Boolean
 ) {
-    val frameColor = MaterialTheme.colorScheme.surfaceContainerHighest
-    val cardColor = MaterialTheme.colorScheme.surface
+    val frameColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val cardColor = MaterialTheme.colorScheme.surfaceContainerLowest
     val accent = if (isSelected) {
         MaterialTheme.colorScheme.primary
     } else {
-        MaterialTheme.colorScheme.outline
+        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
     }
-    val softAccent = accent.copy(alpha = 0.25f)
-    val previewFill = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+    val softAccent = MaterialTheme.colorScheme.primaryContainer
+    val previewFill = MaterialTheme.colorScheme.secondaryContainer
 
     Box(
         modifier = Modifier

@@ -70,9 +70,35 @@ internal fun OverlayTimerGrid2x2(
     choices: List<Long>,
     onSelectTimer: (Long) -> Unit,
     onCustomClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    defaultTimerMillis: Long? = null
 ) {
     val resolved = choices.take(3).ifEmpty { TimerPresets.defaultCombination.durations }
+    @Composable
+    fun timerChip(ms: Long, chipModifier: Modifier) {
+        val label = TimerPresets.formatDuration(ms)
+        val isAccent = ms == defaultTimerMillis
+        FilledTonalButton(
+            onClick = { onSelectTimer(ms) },
+            colors = if (isAccent) {
+                ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            } else {
+                ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                )
+            },
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            modifier = chipModifier
+                .heightIn(min = 42.dp)
+                .testTag("foreground_popup_timer_$label")
+        ) {
+            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -81,52 +107,20 @@ internal fun OverlayTimerGrid2x2(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            resolved.getOrNull(0)?.let { ms ->
-                val label = TimerPresets.formatDuration(ms)
-                FilledTonalButton(
-                    onClick = { onSelectTimer(ms) },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 42.dp)
-                        .testTag("foreground_popup_timer_$label")
-                ) {
-                    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            resolved.getOrNull(1)?.let { ms ->
-                val label = TimerPresets.formatDuration(ms)
-                FilledTonalButton(
-                    onClick = { onSelectTimer(ms) },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 42.dp)
-                        .testTag("foreground_popup_timer_$label")
-                ) {
-                    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            resolved.getOrNull(0)?.let { ms -> timerChip(ms, Modifier.weight(1f)) }
+            resolved.getOrNull(1)?.let { ms -> timerChip(ms, Modifier.weight(1f)) }
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            resolved.getOrNull(2)?.let { ms ->
-                val label = TimerPresets.formatDuration(ms)
-                FilledTonalButton(
-                    onClick = { onSelectTimer(ms) },
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 42.dp)
-                        .testTag("foreground_popup_timer_$label")
-                ) {
-                    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
+            resolved.getOrNull(2)?.let { ms -> timerChip(ms, Modifier.weight(1f)) }
             OutlinedButton(
                 onClick = onCustomClick,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ),
                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
                 modifier = Modifier
                     .weight(1f)
@@ -190,6 +184,10 @@ internal fun OverlayKeepDeleteRow(
     ) {
         Button(
             onClick = onKeep,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+            ),
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 46.dp)
@@ -199,7 +197,11 @@ internal fun OverlayKeepDeleteRow(
         }
         OutlinedButton(
             onClick = onDelete,
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer
+            ),
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = 46.dp)
@@ -310,6 +312,7 @@ fun MinimalOverlayContent(
 
         OverlayTimerGrid2x2(
             choices = content.resolvedTimerChoices(),
+            defaultTimerMillis = content.defaultTimerMillis,
             onSelectTimer = callbacks.onSelectTimer,
             onCustomClick = callbacks.onToggleCustomEditor
         )
@@ -433,6 +436,7 @@ private fun SplitActionColumn(
 
         OverlayTimerGrid2x2(
             choices = content.resolvedTimerChoices(),
+            defaultTimerMillis = content.defaultTimerMillis,
             onSelectTimer = callbacks.onSelectTimer,
             onCustomClick = callbacks.onToggleCustomEditor
         )
@@ -533,6 +537,7 @@ fun PreviewFocusOverlayContent(
 
         OverlayTimerGrid2x2(
             choices = content.resolvedTimerChoices(),
+            defaultTimerMillis = content.defaultTimerMillis,
             onSelectTimer = callbacks.onSelectTimer,
             onCustomClick = callbacks.onToggleCustomEditor
         )
@@ -623,6 +628,7 @@ fun BottomDockOverlayContent(
 
         OverlayTimerGrid2x2(
             choices = content.resolvedTimerChoices(),
+            defaultTimerMillis = content.defaultTimerMillis,
             onSelectTimer = callbacks.onSelectTimer,
             onCustomClick = callbacks.onToggleCustomEditor
         )
