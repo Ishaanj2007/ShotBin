@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.NewReleases
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ishaan.shotbin.BuildConfig
 import com.ishaan.shotbin.R
+import com.ishaan.shotbin.data.updates.AppLinks
 import com.ishaan.shotbin.ui.UpdateUiState
 import com.ishaan.shotbin.ui.components.DeveloperCard
 import com.ishaan.shotbin.ui.components.ShotBinCountPill
@@ -272,6 +274,21 @@ fun AboutScreen(
                             enabled = config.isRepositoryConfigured,
                             onClick = { onOpenExternalUrl(config.licenseUrl) },
                             testTag = "about_link_license"
+                        )
+                    }
+                }
+
+                // 4b. More by the developer
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ShotBinSectionHeader(title = "More projects")
+                    ShotBinSurfaceCard {
+                        ExternalLinkRow(
+                            icon = Icons.Rounded.MusicNote,
+                            title = "Explore LyricBar",
+                            subtitle = "Another Android project by the developer.",
+                            enabled = true,
+                            onClick = { onOpenExternalUrl(AppLinks.LYRICBAR_REPOSITORY_URL) },
+                            testTag = "about_link_lyricbar"
                         )
                     }
                 }

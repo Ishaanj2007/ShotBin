@@ -35,6 +35,9 @@ object AppLinks {
     const val LICENSE_URL =
         "https://github.com/$GITHUB_USERNAME/$REPOSITORY_NAME/blob/main/LICENSE"
 
+    const val LYRICBAR_REPOSITORY_URL =
+        "https://github.com/Ishaanj2007/LyricBar"
+
     const val UNPUBLISHED_UPDATES_MESSAGE =
         "Update checking will be available when the official GitHub repository is published."
 
