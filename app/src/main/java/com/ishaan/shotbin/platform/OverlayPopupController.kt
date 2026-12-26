@@ -562,13 +562,13 @@ open class OverlayPopupController(
             }
         }
         val brandIcon = ImageView(context).apply {
-            setImageResource(R.drawable.shotbin_logo)
+            setImageResource(R.drawable.ic_shotbin_notification)
+            setColorFilter(palette.badgeIcon)
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "ShotBin logo"
-            setPadding(dp(3), dp(3), dp(3), dp(3))
             layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT,
-                FrameLayout.LayoutParams.MATCH_PARENT,
+                dp(21),
+                dp(21),
                 Gravity.CENTER
             )
         }
