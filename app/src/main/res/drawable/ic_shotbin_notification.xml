@@ -3,7 +3,21 @@
     android:height="24dp"
     android:viewportWidth="24"
     android:viewportHeight="24">
+    <!-- Top-left screenshot corner bracket -->
     <path
         android:fillColor="#FFFFFFFF"
-        android:pathData="M11,5h2v7.17l2.59,-2.58L17,11l-5,5 -5,-5 1.41,-1.41L11,12.17V5zM5,18h14v2H5v-2z" />
+        android:pathData="M5.5,7.2C5.5,5.43 6.93,4 8.7,4L10,4C10.55,4 11,4.45 11,5C11,5.55 10.55,6 10,6L8.7,6C8.04,6 7.5,6.54 7.5,7.2L7.5,8.2C7.5,8.75 7.05,9.2 6.5,9.2C5.95,9.2 5.5,8.75 5.5,8.2Z" />
+    <!-- Top-right screenshot corner bracket -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M18.5,7.2L18.5,8.2C18.5,8.75 18.05,9.2 17.5,9.2C16.95,9.2 16.5,8.75 16.5,8.2L16.5,7.2C16.5,6.54 15.96,6 15.3,6L14,6C13.45,6 13,5.55 13,5C13,4.45 13.45,4 14,4L15.3,4C17.07,4 18.5,5.43 18.5,7.2Z" />
+    <!-- Screenshot card outline / inner tray cutout -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M9.4,7.6L14.6,7.6C15.59,7.6 16.4,8.41 16.4,9.4L16.4,13.6C16.4,14.59 15.59,15.4 14.6,15.4L9.4,15.4C8.41,15.4 7.6,14.59 7.6,13.6L7.6,9.4C7.6,8.41 8.41,7.6 9.4,7.6ZM14.2,9.8C14.2,10.35 13.75,10.8 13.2,10.8C12.65,10.8 12.2,10.35 12.2,9.8C12.2,9.25 12.65,8.8 13.2,8.8C13.75,8.8 14.2,9.25 14.2,9.8ZM9,13.8L11,11.4L12.6,13.1L13.7,12L15,13.8Z" />
+    <!-- Open bin / tray wrapping lower half of screenshot -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M4.2,11.4C4.2,10.63 4.83,10 5.6,10L6.6,10L6.6,13.6C6.6,15.15 7.85,16.4 9.4,16.4L14.6,16.4C16.15,16.4 17.4,15.15 17.4,13.6L17.4,10L18.4,10C19.17,10 19.8,10.63 19.8,11.4L19.8,16.6C19.8,18.48 18.28,20 16.4,20L7.6,20C5.72,20 4.2,18.48 4.2,16.6Z" />
 </vector>
