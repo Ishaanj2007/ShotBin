@@ -87,6 +87,7 @@ import com.ishaan.shotbin.BuildConfig
 import com.ishaan.shotbin.data.preferences.DeletionMode
 import com.ishaan.shotbin.data.preferences.ItemsDeletedCountingRule
 import com.ishaan.shotbin.data.preferences.SwipeAction
+import com.ishaan.shotbin.data.preferences.OverlayLayoutStyle
 import com.ishaan.shotbin.data.preferences.ThemeMode
 import com.ishaan.shotbin.data.preferences.ThemePreset
 import com.ishaan.shotbin.data.preferences.TimerPresets
@@ -105,6 +106,7 @@ import java.util.Date
 import java.util.Locale
 import com.ishaan.shotbin.ui.components.ConnectedGroupOption
 import com.ishaan.shotbin.ui.components.ExpressiveConnectedButtonGroup
+import com.ishaan.shotbin.ui.components.OverlayLayoutSelector
 import com.ishaan.shotbin.ui.components.ShotBinCountPill
 import com.ishaan.shotbin.ui.components.ShotBinInsetDivider
 import com.ishaan.shotbin.ui.components.ShotBinSectionHeader
@@ -126,6 +128,7 @@ fun SettingsScreen(
     onSetSwipeRight: (SwipeAction) -> Unit,
     onSetSwipeLeft: (SwipeAction) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
+    onSetOverlayLayoutStyle: (OverlayLayoutStyle) -> Unit = {},
     onSetDynamicColor: (Boolean) -> Unit = {},
     onAddCustomFolder: (String) -> Unit,
     onRemoveCustomFolder: (String) -> Unit,
@@ -904,6 +907,21 @@ fun SettingsScreen(
                             )
                         }
                     }
+                }
+
+                // SECTION 3b: Screenshot Overlay -> Layout Style
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ShotBinSectionHeader(title = "Screenshot overlay · Layout style")
+                    Text(
+                        text = "Choose how the screenshot decision popup looks. Changes apply to the next newly displayed popup.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                    OverlayLayoutSelector(
+                        selectedStyle = preferences.overlayLayoutStyle,
+                        onSelectStyle = onSetOverlayLayoutStyle
+                    )
                 }
 
                 // SECTION 4: Permissions & about

@@ -1821,6 +1821,12 @@ class ShotBinViewModel(
         }
     }
 
+    fun setOverlayLayoutStyle(style: com.ishaan.shotbin.data.preferences.OverlayLayoutStyle) {
+        viewModelScope.launch(Dispatchers.IO) {
+            container.preferencesRepository.setOverlayLayoutStyle(style)
+        }
+    }
+
     fun setThemePreset(preset: ThemePreset) {
         viewModelScope.launch(Dispatchers.IO) {
             container.preferencesRepository.setThemePreset(preset)

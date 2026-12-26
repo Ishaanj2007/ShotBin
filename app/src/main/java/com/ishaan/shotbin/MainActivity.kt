@@ -543,6 +543,7 @@ class MainActivity : ComponentActivity() {
                                 onSetSwipeLeft = viewModel::setSwipeLeftAction,
                                 onSetThemePreset = viewModel::setThemePreset,
                                 onSetThemeMode = viewModel::setThemeMode,
+                                onSetOverlayLayoutStyle = viewModel::setOverlayLayoutStyle,
                                 onSetDynamicColor = viewModel::setUseDynamicColor,
                                 onAddCustomFolder = viewModel::addCustomFolder,
                                 onRemoveCustomFolder = viewModel::removeCustomFolder,
