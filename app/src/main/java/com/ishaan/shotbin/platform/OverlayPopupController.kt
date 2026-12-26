@@ -128,7 +128,7 @@ data class OverlayPopupPalette(
         )
 
         private fun withAlpha(argb: Int, alpha: Int): Int =
-            Color.argb(alpha.coerceIn(0, 255), Color.red(argb), Color.green(argb), Color.blue(argb))
+            (alpha.coerceIn(0, 255) shl 24) or (argb and 0x00FFFFFF)
     }
 }
 
