@@ -768,6 +768,12 @@ open class OverlayPopupController(
             }
         }
 
+        val placeholderPaddingDp = when (options.layoutStyle) {
+            OverlayLayoutStyle.BOTTOM_DOCK -> 10
+            OverlayLayoutStyle.SPLIT_VIEW -> 24
+            OverlayLayoutStyle.PREVIEW_FOCUS -> 36
+            OverlayLayoutStyle.MINIMAL -> 0
+        }
         val thumbView = ImageView(context).apply {
             tag = TAG_PREVIEW_IMAGE
             contentDescription = "Captured screenshot thumbnail"
@@ -778,8 +784,9 @@ open class OverlayPopupController(
             // Lightweight placeholder icon until bitmap decodes off-thread
             setImageResource(R.drawable.ic_shotbin_notification)
             setColorFilter(palette.subtitleText)
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            setPadding(dp(36), dp(36), dp(36), dp(36))
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            val pad = dp(placeholderPaddingDp)
+            setPadding(pad, pad, pad, pad)
         }
         previewFrame.addView(thumbView)
         if (options.layoutStyle != OverlayLayoutStyle.MINIMAL) {
