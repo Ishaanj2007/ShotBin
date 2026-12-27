@@ -1,5 +1,6 @@
 package com.ishaan.shotbin.ui.components
 
+import android.util.Log
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -19,22 +21,30 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.ishaan.shotbin.BuildConfig
 import com.ishaan.shotbin.data.preferences.OverlayLayoutStyle
 import com.ishaan.shotbin.data.preferences.TimerPresets
 import com.ishaan.shotbin.platform.ForegroundPopupState
 import com.ishaan.shotbin.platform.OverlayPopupContent
+import com.ishaan.shotbin.ui.theme.LocalShotBinColors
+import com.ishaan.shotbin.ui.theme.ShotBinShapes
+import com.ishaan.shotbin.ui.theme.ShotBinTypography
+import com.ishaan.shotbin.ui.theme.semanticColorsFrom
 import kotlinx.coroutines.delay
 
 /**
  * Lifecycle-aware in-app Compose popup host used when ShotBin is in the RESUMED foreground state.
- * Renders the user's selected [OverlayLayoutStyle] using the shared [OverlayPopupContent] contract
- * and starts the 5-second auto-Keep countdown only after the card is laid out and visible.
  *
- * Locking [remember]ed layout style to `mediaStoreId` guarantees that changing the preference in
- * Settings applies to the next newly displayed popup without resetting an active countdown.
+ * Explicitly applies [ForegroundPopupState.themeConfig] (the exact same resolved
+ * [com.ishaan.shotbin.ui.theme.OverlayThemeConfig] consumed by the background WindowManager overlay)
+ * instead of relying solely on ambient Activity theme inheritance.
+ *
+ * Locking [remember]ed layout style to `mediaStoreId` guarantees that changing preferences in
+ * Settings never resets an active 5-second countdown.
  */
 @Composable
 fun ForegroundDecisionPopupHost(
@@ -53,6 +63,14 @@ fun ForegroundDecisionPopupHost(
     var showCustomEditor by remember(state.entity.mediaStoreId) { mutableStateOf(false) }
     var customMinutes by remember(state.entity.mediaStoreId) { mutableIntStateOf(60) }
 
+    val themeConfig = state.themeConfig
+    LaunchedEffect(activeStyle, themeConfig?.revision, themeConfig?.primary, themeConfig?.effectiveIsDark) {
+        if (BuildConfig.DEBUG && themeConfig != null) {
+            Log.d("ShotBinOverlayTheme", themeConfig.toDebugLogString("FOREGROUND", activeStyle.id))
+        }
+    }
+
+    // Countdown key strictly excludes themeConfig and layoutStyle so live theme updates never reset it.
     LaunchedEffect(state.entity.mediaStoreId, isVisible, showCustomEditor) {
         if (!isVisible || showCustomEditor) return@LaunchedEffect
         onVisible(state.entity.mediaStoreId)
@@ -67,7 +85,7 @@ fun ForegroundDecisionPopupHost(
         onTimeout(state.entity.mediaStoreId)
     }
 
-    val content = remember(state, activeStyle) {
+    val content = remember(state.entity, state.timerChoicesMillis, state.defaultTimerMillis, state.selectedPresetName, state.queuePosition, state.queueTotal, activeStyle) {
         OverlayPopupContent.fromEntity(
             entity = state.entity,
             timerChoicesMillis = state.timerChoicesMillis,
@@ -98,62 +116,81 @@ fun ForegroundDecisionPopupHost(
         )
     }
 
-    val isBottomDock = activeStyle == OverlayLayoutStyle.BOTTOM_DOCK
-    val maxCardWidth = if (activeStyle == OverlayLayoutStyle.SPLIT_VIEW) 396.dp else 360.dp
+    val renderPopupBody: @Composable () -> Unit = {
+        val isBottomDock = activeStyle == OverlayLayoutStyle.BOTTOM_DOCK
+        val maxCardWidth = if (activeStyle == OverlayLayoutStyle.SPLIT_VIEW) 396.dp else 360.dp
+        val cardColor = themeConfig?.let { Color(it.cardSurface) }
+            ?: MaterialTheme.colorScheme.surfaceContainerHigh
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .then(if (isBottomDock) Modifier.navigationBarsPadding() else Modifier)
-            .padding(16.dp),
-        contentAlignment = if (isBottomDock) Alignment.BottomCenter else Alignment.Center
-    ) {
-        Surface(
-            modifier = Modifier
-                .widthIn(max = maxCardWidth)
-                .fillMaxWidth()
-                .onGloballyPositioned { coords ->
-                    if (coords.size.width > 0 && coords.size.height > 0 && !isVisible) {
-                        isVisible = true
-                    }
-                }
-                .testTag("foreground_decision_popup"),
-            shape = ShotBinTokens.HeroShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            tonalElevation = 8.dp,
-            shadowElevation = 10.dp,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .then(if (isBottomDock) Modifier.navigationBarsPadding() else Modifier)
+                .padding(16.dp),
+            contentAlignment = if (isBottomDock) Alignment.BottomCenter else Alignment.Center
         ) {
-            when (activeStyle) {
-                OverlayLayoutStyle.MINIMAL -> MinimalOverlayContent(
-                    content = content,
-                    progress = progress,
-                    showCustomEditor = showCustomEditor,
-                    customMinutes = customMinutes,
-                    callbacks = callbacks
-                )
-                OverlayLayoutStyle.SPLIT_VIEW -> SplitViewOverlayContent(
-                    content = content,
-                    progress = progress,
-                    showCustomEditor = showCustomEditor,
-                    customMinutes = customMinutes,
-                    callbacks = callbacks
-                )
-                OverlayLayoutStyle.PREVIEW_FOCUS -> PreviewFocusOverlayContent(
-                    content = content,
-                    progress = progress,
-                    showCustomEditor = showCustomEditor,
-                    customMinutes = customMinutes,
-                    callbacks = callbacks
-                )
-                OverlayLayoutStyle.BOTTOM_DOCK -> BottomDockOverlayContent(
-                    content = content,
-                    progress = progress,
-                    showCustomEditor = showCustomEditor,
-                    customMinutes = customMinutes,
-                    callbacks = callbacks
-                )
+            Surface(
+                modifier = Modifier
+                    .widthIn(max = maxCardWidth)
+                    .fillMaxWidth()
+                    .onGloballyPositioned { coords ->
+                        if (coords.size.width > 0 && coords.size.height > 0 && !isVisible) {
+                            isVisible = true
+                        }
+                    }
+                    .testTag("foreground_decision_popup"),
+                shape = ShotBinTokens.HeroShape,
+                color = cardColor,
+                tonalElevation = if (themeConfig?.effectiveIsDark == false) 3.dp else 8.dp,
+                shadowElevation = 10.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+            ) {
+                when (activeStyle) {
+                    OverlayLayoutStyle.MINIMAL -> MinimalOverlayContent(
+                        content = content,
+                        progress = progress,
+                        showCustomEditor = showCustomEditor,
+                        customMinutes = customMinutes,
+                        callbacks = callbacks
+                    )
+                    OverlayLayoutStyle.SPLIT_VIEW -> SplitViewOverlayContent(
+                        content = content,
+                        progress = progress,
+                        showCustomEditor = showCustomEditor,
+                        customMinutes = customMinutes,
+                        callbacks = callbacks
+                    )
+                    OverlayLayoutStyle.PREVIEW_FOCUS -> PreviewFocusOverlayContent(
+                        content = content,
+                        progress = progress,
+                        showCustomEditor = showCustomEditor,
+                        customMinutes = customMinutes,
+                        callbacks = callbacks
+                    )
+                    OverlayLayoutStyle.BOTTOM_DOCK -> BottomDockOverlayContent(
+                        content = content,
+                        progress = progress,
+                        showCustomEditor = showCustomEditor,
+                        customMinutes = customMinutes,
+                        callbacks = callbacks
+                    )
+                }
             }
         }
+    }
+
+    if (themeConfig != null) {
+        val explicitScheme = remember(themeConfig) { themeConfig.toComposeColorScheme() }
+        val explicitSemantic = remember(explicitScheme) { semanticColorsFrom(explicitScheme) }
+        CompositionLocalProvider(LocalShotBinColors provides explicitSemantic) {
+            MaterialTheme(
+                colorScheme = explicitScheme,
+                typography = ShotBinTypography,
+                shapes = ShotBinShapes,
+                content = renderPopupBody
+            )
+        }
+    } else {
+        renderPopupBody()
     }
 }

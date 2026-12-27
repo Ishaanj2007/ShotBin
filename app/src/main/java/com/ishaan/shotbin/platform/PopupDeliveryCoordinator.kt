@@ -2,6 +2,7 @@ package com.ishaan.shotbin.platform
 
 import com.ishaan.shotbin.data.local.ScreenshotEntity
 import com.ishaan.shotbin.data.preferences.OverlayLayoutStyle
+import com.ishaan.shotbin.ui.theme.OverlayThemeConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,6 +16,7 @@ data class ForegroundPopupState(
     val timerChoicesMillis: List<Long> = com.ishaan.shotbin.data.preferences.TimerPresets.defaultCombination.durations,
     val selectedPresetName: String? = null,
     val layoutStyle: OverlayLayoutStyle = OverlayLayoutStyle.DEFAULT,
+    val themeConfig: OverlayThemeConfig? = null,
     val correlationId: String?
 )
 
@@ -56,7 +58,8 @@ class PopupDeliveryCoordinator(
         correlationId: String?,
         timerChoicesMillis: List<Long> = com.ishaan.shotbin.data.preferences.TimerPresets.defaultCombination.durations,
         selectedPresetName: String? = null,
-        layoutStyle: OverlayLayoutStyle = OverlayLayoutStyle.DEFAULT
+        layoutStyle: OverlayLayoutStyle = OverlayLayoutStyle.DEFAULT,
+        themeConfig: OverlayThemeConfig? = null
     ): Boolean {
         if (!foregroundResumed.get()) return false
         val current = _foregroundPopupState.value
@@ -71,6 +74,7 @@ class PopupDeliveryCoordinator(
             timerChoicesMillis = timerChoicesMillis,
             selectedPresetName = selectedPresetName,
             layoutStyle = layoutStyle,
+            themeConfig = themeConfig,
             correlationId = correlationId
         )
         diagnostics.record(
@@ -79,6 +83,16 @@ class PopupDeliveryCoordinator(
             correlationId = correlationId
         )
         return true
+    }
+
+    /**
+     * Updates the resolved [OverlayThemeConfig] on an active foreground popup in place
+     * without changing its screenshot identity, queue position, or countdown timer.
+     */
+    fun updateThemeConfig(config: OverlayThemeConfig) {
+        val current = _foregroundPopupState.value ?: return
+        if (current.themeConfig == config) return
+        _foregroundPopupState.value = current.copy(themeConfig = config)
     }
 
     fun dismissForegroundIfShowing(mediaStoreId: Long? = null) {
