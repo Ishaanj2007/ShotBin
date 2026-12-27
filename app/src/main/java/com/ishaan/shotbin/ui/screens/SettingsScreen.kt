@@ -115,6 +115,7 @@ import com.ishaan.shotbin.ui.components.ShotBinTokens
 import com.ishaan.shotbin.ui.components.ThemeGalleryGrid
 import com.ishaan.shotbin.ui.components.TimerPickerBottomSheet
 import com.ishaan.shotbin.ui.theme.LocalShotBinColors
+import com.ishaan.shotbin.ui.theme.OverlayThemeConfig
 import com.ishaan.shotbin.ui.theme.TimerMonoStyle
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -129,6 +130,7 @@ fun SettingsScreen(
     onSetSwipeLeft: (SwipeAction) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
     onSetOverlayLayoutStyle: (OverlayLayoutStyle) -> Unit = {},
+    overlayThemeConfig: OverlayThemeConfig? = null,
     onSetDynamicColor: (Boolean) -> Unit = {},
     onAddCustomFolder: (String) -> Unit,
     onRemoveCustomFolder: (String) -> Unit,
@@ -920,6 +922,7 @@ fun SettingsScreen(
                     )
                     OverlayLayoutSelector(
                         selectedStyle = preferences.overlayLayoutStyle,
+                        themeConfig = overlayThemeConfig,
                         onSelectStyle = onSetOverlayLayoutStyle
                     )
                 }

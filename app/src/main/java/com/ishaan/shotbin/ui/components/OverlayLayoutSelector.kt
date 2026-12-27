@@ -29,6 +29,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -39,18 +40,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ishaan.shotbin.data.preferences.OverlayLayoutStyle
+import com.ishaan.shotbin.ui.theme.OverlayThemeConfig
 
 /**
  * Safe, preview-only selector for ShotBin's four screenshot overlay layout presets.
  *
- * Previews are purely illustrative wireframes and NEVER access user screenshots,
- * trigger decision callbacks, start services, or modify screenshot state.
+ * Previews are purely illustrative wireframes driven by the shared [OverlayThemeConfig]
+ * and NEVER access user screenshots, trigger decision callbacks, start services, or modify
+ * screenshot state.
  */
 @Composable
 fun OverlayLayoutSelector(
     selectedStyle: OverlayLayoutStyle,
     onSelectStyle: (OverlayLayoutStyle) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    themeConfig: OverlayThemeConfig? = null
 ) {
     Column(
         modifier = modifier
@@ -70,12 +74,14 @@ fun OverlayLayoutSelector(
                 OverlayLayoutOptionCard(
                     style = left,
                     isSelected = selectedStyle == left,
+                    themeConfig = themeConfig,
                     onClick = { onSelectStyle(left) },
                     modifier = Modifier.weight(1f)
                 )
                 OverlayLayoutOptionCard(
                     style = right,
                     isSelected = selectedStyle == right,
+                    themeConfig = themeConfig,
                     onClick = { onSelectStyle(right) },
                     modifier = Modifier.weight(1f)
                 )
@@ -88,6 +94,7 @@ fun OverlayLayoutSelector(
 private fun OverlayLayoutOptionCard(
     style: OverlayLayoutStyle,
     isSelected: Boolean,
+    themeConfig: OverlayThemeConfig?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -123,10 +130,11 @@ private fun OverlayLayoutOptionCard(
                 .padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Safe simulated wireframe preview (no user screenshots or real actions)
+            // Safe simulated wireframe preview driven by shared OverlayThemeConfig
             OverlayLayoutWireframePreview(
                 style = style,
-                isSelected = isSelected
+                isSelected = isSelected,
+                themeConfig = themeConfig
             )
 
             Row(
@@ -170,17 +178,25 @@ private fun OverlayLayoutOptionCard(
 @Composable
 private fun OverlayLayoutWireframePreview(
     style: OverlayLayoutStyle,
-    isSelected: Boolean
+    isSelected: Boolean,
+    themeConfig: OverlayThemeConfig?
 ) {
-    val frameColor = MaterialTheme.colorScheme.surfaceContainerHigh
-    val cardColor = MaterialTheme.colorScheme.surfaceContainerLowest
-    val accent = if (isSelected) {
+    val frameColor = themeConfig?.let {
+        Color(if (it.effectiveIsDark) it.surfaceContainerLowest else it.surfaceContainerHighest)
+    } ?: MaterialTheme.colorScheme.surfaceContainerHigh
+    val cardColor = themeConfig?.let { Color(it.cardSurface) }
+        ?: MaterialTheme.colorScheme.surface
+    val accent = themeConfig?.let {
+        if (isSelected) Color(it.primary) else Color(it.onSurfaceVariant).copy(alpha = 0.7f)
+    } ?: if (isSelected) {
         MaterialTheme.colorScheme.primary
     } else {
         MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
     }
-    val softAccent = MaterialTheme.colorScheme.primaryContainer
-    val previewFill = MaterialTheme.colorScheme.secondaryContainer
+    val softAccent = themeConfig?.let { Color(it.chipSurface) }
+        ?: MaterialTheme.colorScheme.surfaceContainer
+    val previewFill = themeConfig?.let { Color(it.previewSurface) }
+        ?: MaterialTheme.colorScheme.surfaceContainerLow
 
     Box(
         modifier = Modifier

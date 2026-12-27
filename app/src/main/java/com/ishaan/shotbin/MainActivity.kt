@@ -530,6 +530,8 @@ class MainActivity : ComponentActivity() {
                         }
 
                         composable(ROUTE_SETTINGS) {
+                            val sharedOverlayTheme by (application as ShotBinApplication)
+                                .container.overlayThemeProvider.themeConfig.collectAsStateWithLifecycle()
                             SettingsScreen(
                                 preferences = uiState.preferences,
                                 permissionHealth = uiState.permissionHealth,
@@ -544,6 +546,7 @@ class MainActivity : ComponentActivity() {
                                 onSetThemePreset = viewModel::setThemePreset,
                                 onSetThemeMode = viewModel::setThemeMode,
                                 onSetOverlayLayoutStyle = viewModel::setOverlayLayoutStyle,
+                                overlayThemeConfig = sharedOverlayTheme,
                                 onSetDynamicColor = viewModel::setUseDynamicColor,
                                 onAddCustomFolder = viewModel::addCustomFolder,
                                 onRemoveCustomFolder = viewModel::removeCustomFolder,
