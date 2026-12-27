@@ -253,8 +253,24 @@ class ShotBinApplication : Application(), androidx.work.Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        clearStickyApplicationNightModeOnce()
         container = ShotBinContainer(this)
         container.initializeProcessMonitoring()
+    }
+
+    /**
+     * One-time reset of any persisted per-app UiModeManager override back to MODE_NIGHT_AUTO
+     * so `isSystemInDarkTheme()` and ShotBin's System mode always follow Android's real theme
+     * without recreating MainActivity on in-app Light/Dark/System toggles.
+     */
+    private fun clearStickyApplicationNightModeOnce() {
+        val prefs = getSharedPreferences("shotbin_internal", MODE_PRIVATE)
+        if (prefs.getBoolean("cleared_sticky_app_night_mode_v1", false)) return
+        runCatching {
+            val uiModeManager = getSystemService(android.app.UiModeManager::class.java)
+            uiModeManager?.setApplicationNightMode(android.app.UiModeManager.MODE_NIGHT_AUTO)
+        }
+        prefs.edit().putBoolean("cleared_sticky_app_night_mode_v1", true).apply()
     }
 
     override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
