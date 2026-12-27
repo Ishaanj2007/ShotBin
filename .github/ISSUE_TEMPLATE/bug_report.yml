@@ -1,0 +1,120 @@
+name: Bug report
+description: Report something that isn't working correctly in ShotBin
+title: "[Bug]: "
+labels: [bug]
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a ShotBin bug!
+
+        Before submitting, please check whether someone has already reported the same issue.
+        Please report one bug per issue.
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Checklist
+      options:
+        - label: "I searched existing open and closed issues and this bug hasn't been reported."
+          required: true
+        - label: "This issue describes one specific bug."
+          required: true
+
+  - type: input
+    id: app-version
+    attributes:
+      label: ShotBin version
+      description: Find your version in Settings → About ShotBin.
+      placeholder: "1.1.0"
+    validations:
+      required: true
+
+  - type: input
+    id: device
+    attributes:
+      label: Device and Android version
+      placeholder: "Pixel 9a, Android 16"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: affected-feature
+    attributes:
+      label: Which feature is affected?
+      options:
+        - Screenshot Detection
+        - Floating Overlay Popup
+        - Overlay Layouts
+        - Timer Presets & Expiry
+        - Inbox / Saved / Trash Lifecycle
+        - Folder Sources (SAF)
+        - Notifications
+        - Built-in App Updater
+        - Themes & Appearance
+        - Settings / Customization
+        - App UI / Navigation
+        - Other
+    validations:
+      required: true
+
+  - type: dropdown
+    id: media-access
+    attributes:
+      label: Media access permission level
+      description: Check Settings → Media access.
+      options:
+        - Full access
+        - Selected photos (partial access)
+        - Not granted / Denied
+        - Not sure
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: Describe the bug
+      description: Explain what you did, what you expected, and what actually happened.
+      placeholder: |
+        Steps to reproduce:
+        1. Take a screenshot
+        2. Wait for the decision popup
+        3. Tap Timer / Keep / Delete
+
+        Expected behavior:
+        The floating popup appears with the selected theme and layout.
+
+        Actual behavior:
+        Describe what happened instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproducibility
+    attributes:
+      label: Does this happen consistently?
+      description: Mention whether the bug happens every time or only occasionally.
+      placeholder: "Every time / Sometimes / Happened once"
+
+  - type: textarea
+    id: log
+    attributes:
+      label: Diagnostic log
+      description: |
+        Optionally attach relevant output from Settings → Detection diagnostics or Logcat.
+
+        Review logs before uploading. Remove personal filenames or sensitive information.
+      placeholder: "Paste relevant Detection diagnostics events or Logcat output here."
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots or screen recording
+      description: Visual evidence can help us understand the issue.
+      placeholder: "Drag and drop screenshots or recordings here."
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Additional information
+      description: Anything else that might help us investigate.

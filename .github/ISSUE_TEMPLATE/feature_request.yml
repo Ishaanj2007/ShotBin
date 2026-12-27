@@ -1,0 +1,55 @@
+name: Feature request
+description: Suggest a new feature or improvement for ShotBin
+title: "[Feature]: "
+labels: [enhancement]
+
+body:
+  - type: dropdown
+    id: category
+    attributes:
+      label: Which area does this feature relate to?
+      options:
+        - Screenshot Detection
+        - Floating Overlay Popup
+        - Overlay Layouts
+        - Timer Presets & Expiry
+        - Inbox / Saved / Trash Lifecycle
+        - Folder Sources (SAF)
+        - Notifications
+        - Built-in App Updater
+        - Themes & Appearance
+        - UI / Customization
+        - Performance
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What would you like ShotBin to do?
+      description: Describe the feature or improvement you want.
+      placeholder: "Add an option to..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would this feature be useful?
+      description: Explain what you're trying to achieve and how you currently handle it.
+      placeholder: "This would help me..."
+    validations:
+      required: true
+
+  - type: textarea
+    id: reference
+    attributes:
+      label: References or examples
+      description: Screenshots, designs, or examples from other apps are welcome.
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Additional information
+      description: Any other ideas or details you'd like to share.
