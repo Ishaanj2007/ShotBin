@@ -317,16 +317,7 @@ class MainActivity : ComponentActivity() {
             }
 
             val isDarkTheme = resolveIsDarkTheme(uiState.preferences.themeMode)
-            DisposableEffect(uiState.preferences.themeMode, isDarkTheme) {
-                val uiModeManager = getSystemService(android.app.UiModeManager::class.java)
-                val targetNightMode = when (uiState.preferences.themeMode) {
-                    com.ishaan.shotbin.data.preferences.ThemeMode.LIGHT -> android.app.UiModeManager.MODE_NIGHT_NO
-                    com.ishaan.shotbin.data.preferences.ThemeMode.DARK -> android.app.UiModeManager.MODE_NIGHT_YES
-                    com.ishaan.shotbin.data.preferences.ThemeMode.SYSTEM -> android.app.UiModeManager.MODE_NIGHT_AUTO
-                }
-                if (uiModeManager != null) {
-                    runCatching { uiModeManager.setApplicationNightMode(targetNightMode) }
-                }
+            DisposableEffect(isDarkTheme) {
                 enableEdgeToEdge(
                     statusBarStyle = if (isDarkTheme) {
                         SystemBarStyle.dark(AndroidColor.TRANSPARENT)
