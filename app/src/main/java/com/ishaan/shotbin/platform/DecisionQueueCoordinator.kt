@@ -8,6 +8,7 @@ import com.ishaan.shotbin.data.local.ScreenshotEntity
 import com.ishaan.shotbin.data.preferences.PreferencesRepository
 import com.ishaan.shotbin.data.preferences.TimerPresets
 import com.ishaan.shotbin.domain.ScreenshotLifecycleEngine
+import com.ishaan.shotbin.ui.theme.OverlayThemeConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,7 +41,8 @@ class DecisionQueueCoordinator(
     private val diagnostics: DetectionDiagnostics,
     private val scope: CoroutineScope,
     private val clockMillis: () -> Long = { System.currentTimeMillis() },
-    private val popupDeliveryCoordinator: PopupDeliveryCoordinator? = null
+    private val popupDeliveryCoordinator: PopupDeliveryCoordinator? = null,
+    private val overlayThemeConfigProvider: (() -> OverlayThemeConfig)? = null
 ) {
     private val queueStateMutex = Mutex()
     private val presentationMutex = Mutex()
@@ -381,6 +383,7 @@ class DecisionQueueCoordinator(
                 )
                 val prefs = preferencesRepository.preferencesFlow.first()
                 val activeCombination = prefs.activeTimerCombination
+                val sharedThemeConfig = overlayThemeConfigProvider?.invoke()
 
                 if (popupDeliveryCoordinator?.showInForeground(
                         entity = presentingEntity,
@@ -389,7 +392,8 @@ class DecisionQueueCoordinator(
                         correlationId = corrId,
                         timerChoicesMillis = activeCombination.durations,
                         selectedPresetName = activeCombination.name,
-                        layoutStyle = prefs.overlayLayoutStyle
+                        layoutStyle = prefs.overlayLayoutStyle,
+                        themeConfig = sharedThemeConfig
                     ) == true
                 ) {
                     diagnostics.record(
@@ -410,6 +414,7 @@ class DecisionQueueCoordinator(
                 val options = OverlayPopupDisplayOptions(
                     themePreset = prefs.themePreset,
                     themeMode = prefs.themeMode,
+                    themeConfig = sharedThemeConfig,
                     layoutStyle = prefs.overlayLayoutStyle,
                     defaultTimerMillis = prefs.defaultTimerMillis,
                     timerChoicesMillis = activeCombination.durations,
@@ -574,6 +579,7 @@ class DecisionQueueCoordinator(
         val options = OverlayPopupDisplayOptions(
             themePreset = prefs.themePreset,
             themeMode = prefs.themeMode,
+            themeConfig = overlayThemeConfigProvider?.invoke(),
             layoutStyle = prefs.overlayLayoutStyle,
             defaultTimerMillis = prefs.defaultTimerMillis,
             timerChoicesMillis = activeCombination.durations,

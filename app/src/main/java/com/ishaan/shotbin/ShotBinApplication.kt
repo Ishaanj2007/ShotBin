@@ -34,6 +34,7 @@ import com.ishaan.shotbin.platform.updates.ApkInstaller
 import com.ishaan.shotbin.platform.updates.UpdateDownloadManager
 import com.ishaan.shotbin.platform.updates.UpdateNotificationManager
 import com.ishaan.shotbin.platform.updates.UpdateWorkScheduler
+import com.ishaan.shotbin.ui.theme.OverlayThemeProvider
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -72,6 +73,15 @@ class ShotBinContainer(private val app: Application) {
     var deletionCoordinator: MediaDeletionCoordinator = MediaDeletionCoordinator(app)
     val overlayController: OverlayPopupController = OverlayPopupController(app)
     val popupDeliveryCoordinator: PopupDeliveryCoordinator = PopupDeliveryCoordinator(detectionDiagnostics)
+    val overlayThemeProvider: OverlayThemeProvider = OverlayThemeProvider(
+        context = app,
+        preferencesRepository = preferencesRepository,
+        scope = appScope,
+        onConfigChanged = { config ->
+            popupDeliveryCoordinator.updateThemeConfig(config)
+            overlayController.updateThemeConfig(config)
+        }
+    )
     val mediaStoreReconciler: MediaStoreReconciler = MediaStoreReconciler(
         context = app,
         mediaScanner = mediaScanner,
@@ -110,7 +120,8 @@ class ShotBinContainer(private val app: Application) {
         notificationManager = notificationManager,
         diagnostics = detectionDiagnostics,
         scope = appScope,
-        popupDeliveryCoordinator = popupDeliveryCoordinator
+        popupDeliveryCoordinator = popupDeliveryCoordinator,
+        overlayThemeConfigProvider = { overlayThemeProvider.current() }
     )
 
     val folderSourceRepository: FolderSourceRepository = FolderSourceRepository(
@@ -244,5 +255,12 @@ class ShotBinApplication : Application(), androidx.work.Configuration.Provider {
         super.onCreate()
         container = ShotBinContainer(this)
         container.initializeProcessMonitoring()
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::container.isInitialized) {
+            container.overlayThemeProvider.onSystemConfigurationChanged(newConfig)
+        }
     }
 }
