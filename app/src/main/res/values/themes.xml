@@ -3,6 +3,5 @@
 
     <style name="Theme.ShotBin" parent="android:Theme.DeviceDefault.NoActionBar">
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground_inset</item>
-        <item name="android:forceDarkAllowed">false</item>
     </style>
 </resources>

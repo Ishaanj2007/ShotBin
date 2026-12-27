@@ -526,12 +526,10 @@ open class OverlayPopupController(
             tag = TAG_ROOT
             clipChildren = false
             clipToPadding = false
-            isForceDarkAllowed = false
         }
 
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            isForceDarkAllowed = false
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(28).toFloat()
