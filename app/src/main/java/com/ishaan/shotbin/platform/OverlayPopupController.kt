@@ -37,6 +37,8 @@ import com.ishaan.shotbin.data.preferences.ThemePreset
 import com.ishaan.shotbin.data.preferences.TimerPresets
 import com.ishaan.shotbin.domain.ScreenshotLifecycleEngine
 import com.ishaan.shotbin.ui.theme.DynamicThemeProvider
+import com.ishaan.shotbin.ui.theme.OverlayThemeConfig
+import com.ishaan.shotbin.ui.theme.OverlayThemeResolver
 import com.ishaan.shotbin.ui.theme.ShotBinSemanticColors
 import com.ishaan.shotbin.ui.theme.semanticColorsFrom
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -77,55 +79,60 @@ data class OverlayPopupPalette(
     val queueBadgeText: Int
 ) {
     companion object {
+        /**
+         * Builds the native View palette directly from the single shared [OverlayThemeConfig].
+         * Does NOT independently recalculate `isDark` or re-read preferences.
+         */
+        fun fromThemeConfig(config: OverlayThemeConfig): OverlayPopupPalette = OverlayPopupPalette(
+            cardSurface = config.cardSurface,
+            cardStroke = withAlpha(config.outlineVariant, if (config.effectiveIsDark) 180 else 210),
+            dragHandle = withAlpha(config.onSurfaceVariant, 110),
+            badgeBg = config.primaryContainer,
+            badgeIcon = config.onPrimaryContainer,
+            titleText = config.onSurface,
+            subtitleText = config.onSurfaceVariant,
+            closeBg = config.closeSurface,
+            closeTint = config.onSurfaceVariant,
+            previewBg = config.previewSurface,
+            previewStroke = withAlpha(config.outlineVariant, 140),
+            trackBg = config.surfaceContainerHighest,
+            progressFill = config.primary,
+            keepBg = config.secondaryContainer,
+            keepText = config.onSecondaryContainer,
+            timerBg = config.primary,
+            timerText = config.onPrimary,
+            deleteBg = config.errorContainer,
+            deleteText = config.onErrorContainer,
+            chipBg = config.chipSurface,
+            chipText = config.onSurface,
+            chipStroke = withAlpha(config.outline, if (config.effectiveIsDark) 120 else 110),
+            queueBadgeBg = config.tertiaryContainer,
+            queueBadgeText = config.onTertiaryContainer
+        )
+
         fun fromShotBinTheme(
             context: Context,
             preset: ThemePreset,
             themeMode: ThemeMode
-        ): OverlayPopupPalette {
-            val isSystemDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
-            val isDark = when (themeMode) {
-                ThemeMode.SYSTEM -> isSystemDark
-                ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
-            }
-            val scheme = DynamicThemeProvider.resolveColorScheme(
+        ): OverlayPopupPalette = fromThemeConfig(
+            OverlayThemeResolver.resolve(
                 context = context,
                 preset = preset,
-                isDark = isDark
+                requestedMode = themeMode
             )
-            return fromColorScheme(scheme, semanticColorsFrom(scheme), isDark = isDark)
-        }
+        )
 
         fun fromColorScheme(
             scheme: ColorScheme,
             semantic: ShotBinSemanticColors = semanticColorsFrom(scheme),
             isDark: Boolean = isDarkColor(scheme.surface.toArgb())
-        ): OverlayPopupPalette = OverlayPopupPalette(
-            cardSurface = (if (isDark) scheme.surfaceContainerHigh else scheme.surface).toArgb(),
-            cardStroke = withAlpha(scheme.outlineVariant.toArgb(), if (isDark) 180 else 210),
-            dragHandle = withAlpha(scheme.onSurfaceVariant.toArgb(), 110),
-            badgeBg = scheme.primaryContainer.toArgb(),
-            badgeIcon = scheme.onPrimaryContainer.toArgb(),
-            titleText = scheme.onSurface.toArgb(),
-            subtitleText = scheme.onSurfaceVariant.toArgb(),
-            closeBg = (if (isDark) scheme.surfaceContainerHighest else scheme.surfaceContainer).toArgb(),
-            closeTint = scheme.onSurfaceVariant.toArgb(),
-            previewBg = (if (isDark) scheme.surfaceContainer else scheme.surfaceContainerLow).toArgb(),
-            previewStroke = withAlpha(scheme.outlineVariant.toArgb(), 140),
-            trackBg = scheme.surfaceContainerHighest.toArgb(),
-            progressFill = scheme.primary.toArgb(),
-            keepBg = semantic.keptContainer.toArgb(),
-            keepText = semantic.onKeptContainer.toArgb(),
-            timerBg = scheme.primary.toArgb(),
-            timerText = scheme.onPrimary.toArgb(),
-            deleteBg = scheme.errorContainer.toArgb(),
-            deleteText = scheme.onErrorContainer.toArgb(),
-            chipBg = (if (isDark) scheme.surfaceContainerHighest else scheme.surfaceContainer).toArgb(),
-            chipText = scheme.onSurface.toArgb(),
-            chipStroke = withAlpha(scheme.outline.toArgb(), if (isDark) 120 else 110),
-            queueBadgeBg = scheme.tertiaryContainer.toArgb(),
-            queueBadgeText = scheme.onTertiaryContainer.toArgb()
+        ): OverlayPopupPalette = fromThemeConfig(
+            OverlayThemeConfig.fromColorScheme(
+                scheme = scheme,
+                preset = ThemePreset.LAVENDER_PULSE,
+                requestedMode = if (isDark) ThemeMode.DARK else ThemeMode.LIGHT,
+                effectiveIsDark = isDark
+            )
         )
 
         private fun isDarkColor(argb: Int): Boolean {
@@ -143,6 +150,7 @@ data class OverlayPopupPalette(
 data class OverlayPopupDisplayOptions(
     val themePreset: ThemePreset = ThemePreset.LAVENDER_PULSE,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val themeConfig: OverlayThemeConfig? = null,
     val layoutStyle: OverlayLayoutStyle = OverlayLayoutStyle.DEFAULT,
     val defaultTimerMillis: Long = TimerPresets.TWENTY_FOUR_HOURS_MILLIS,
     val timerChoicesMillis: List<Long> = TimerPresets.defaultCombination.durations,
@@ -284,6 +292,28 @@ open class OverlayPopupController(
     @Volatile
     private var timerPausedForSelection: Boolean = false
 
+    @Volatile
+    private var liveThemeApplier: ((OverlayPopupPalette) -> Unit)? = null
+
+    /**
+     * Re-tints an already-attached popup window in place from the shared [OverlayThemeConfig]
+     * without detaching, resetting the 5-second countdown, or touching the decision queue.
+     */
+    fun updateThemeConfig(config: OverlayThemeConfig) {
+        runOnMain {
+            val applier = liveThemeApplier ?: return@runOnMain
+            if (currentView == null) return@runOnMain
+            val palette = OverlayPopupPalette.fromThemeConfig(config)
+            if (com.ishaan.shotbin.BuildConfig.DEBUG) {
+                android.util.Log.d(
+                    "ShotBinOverlayTheme",
+                    config.toDebugLogString("BACKGROUND_LIVE_UPDATE", currentMediaId?.toString() ?: "none")
+                )
+            }
+            applier(palette)
+        }
+    }
+
     open fun canDrawOverlays(): Boolean = runCatching { overlayPermissionCheck() }.getOrDefault(false)
 
     open fun isShowing(): Boolean = currentView != null
@@ -423,25 +453,16 @@ open class OverlayPopupController(
         removeCurrentViewImmediately()
         var createdView: View? = null
         val outcome = runCatching {
-            val isSystemDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
-            val resolvedIsDark = when (options.themeMode) {
-                ThemeMode.SYSTEM -> isSystemDark
-                ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
-            }
-            val palette = OverlayPopupPalette.fromShotBinTheme(
+            val resolvedConfig = options.themeConfig ?: OverlayThemeResolver.resolve(
                 context = context,
                 preset = options.themePreset,
-                themeMode = options.themeMode
+                requestedMode = options.themeMode
             )
+            val palette = OverlayPopupPalette.fromThemeConfig(resolvedConfig)
             if (com.ishaan.shotbin.BuildConfig.DEBUG) {
                 android.util.Log.d(
-                    "ShotBinOverlay",
-                    "attach preset=${options.themePreset.name} mode=${options.themeMode.name} " +
-                        "isDark=$resolvedIsDark layout=${options.layoutStyle.id} " +
-                        "card=#%08X preview=#%08X primary=#%08X"
-                            .format(palette.cardSurface, palette.previewBg, palette.progressFill)
+                    "ShotBinOverlayTheme",
+                    resolvedConfig.toDebugLogString("BACKGROUND", options.layoutStyle.id)
                 )
             }
             val metrics = OverlayPopupBounds.readScreenMetrics(
@@ -1549,6 +1570,33 @@ open class OverlayPopupController(
         }
         rootContainer.addView(card)
 
+        // Register in-place theme updater so live theme changes never reset countdown or queue state.
+        liveThemeApplier = { p ->
+            (card.background as? GradientDrawable)?.apply {
+                setColor(p.cardSurface)
+                setStroke(dp(1), p.cardStroke)
+            }
+            (handlePill.background as? GradientDrawable)?.setColor(p.dragHandle)
+            (brandMarkContainer.background as? GradientDrawable)?.setColor(p.badgeBg)
+            brandIcon.setColorFilter(p.badgeIcon)
+            titleView.setTextColor(p.titleText)
+            hintSubtitle.setTextColor(p.subtitleText)
+            (previewFrame.background as? GradientDrawable)?.apply {
+                setColor(p.previewBg)
+                setStroke(dp(1), p.previewStroke)
+            }
+            countdownText.setTextColor(p.titleText)
+            statusPill.setTextColor(p.subtitleText)
+            (progressTrack.background as? GradientDrawable)?.setColor(p.trackBg)
+            (progressFill.background as? GradientDrawable)?.setColor(p.progressFill)
+            (keepBtn.background as? GradientDrawable)?.setColor(p.keepBg)
+            keepBtn.setTextColor(p.keepText)
+            (timerBtn.background as? GradientDrawable)?.setColor(p.timerBg)
+            timerBtn.setTextColor(p.timerText)
+            (deleteBtn.background as? GradientDrawable)?.setColor(p.deleteBg)
+            deleteBtn.setTextColor(p.deleteText)
+        }
+
         // Re-center accurately once actual height is measured and re-clamp on insets/rotation changes
         var settledInitialHeight = false
         fun updateBoundsForCurrentMetrics() {
@@ -1694,6 +1742,7 @@ open class OverlayPopupController(
         currentView = null
         currentParams = null
         currentMediaId = null
+        liveThemeApplier = null
 
         var finished = false
         fun finishCleanup() {
@@ -1731,6 +1780,7 @@ open class OverlayPopupController(
         currentView = null
         currentParams = null
         currentMediaId = null
+        liveThemeApplier = null
     }
 
     private fun loadPreviewThumbAsync(uriString: String, targetView: ImageView) {
