@@ -31,6 +31,40 @@ enum class DeletionMode {
     PERMANENT_DELETE
 }
 
+/**
+ * Controls what ShotBin does when the 5-second screenshot decision popup expires without
+ * user interaction. Automatic immediate deletion is intentionally not supported.
+ */
+enum class PopupTimeoutBehaviour(
+    val storedValue: String,
+    val label: String,
+    val description: String
+) {
+    KEEP(
+        storedValue = "KEEP",
+        label = "Keep Screenshot",
+        description = "No action = Keep. Your screenshot stays safe."
+    ),
+    APPLY_DEFAULT_TIMER(
+        storedValue = "APPLY_DEFAULT_TIMER",
+        label = "Apply Default Timer",
+        description = "No action = Apply your default timer."
+    );
+
+    companion object {
+        val DEFAULT: PopupTimeoutBehaviour = KEEP
+
+        fun fromStoredValue(raw: String?): PopupTimeoutBehaviour {
+            if (raw.isNullOrBlank()) return DEFAULT
+            val normalized = raw.trim().uppercase()
+            return entries.firstOrNull {
+                it.storedValue.equals(normalized, ignoreCase = true) ||
+                    it.name.equals(normalized, ignoreCase = true)
+            } ?: DEFAULT
+        }
+    }
+}
+
 enum class ItemsDeletedCountingRule(
     val label: String,
     val description: String
@@ -353,7 +387,8 @@ data class UserPreferences(
     val savedGuideDismissed: Boolean = false,
     val trashGuideDismissed: Boolean = false,
     val communityPromptDismissed: Boolean = false,
-    val overlayLayoutStyle: OverlayLayoutStyle = OverlayLayoutStyle.DEFAULT
+    val overlayLayoutStyle: OverlayLayoutStyle = OverlayLayoutStyle.DEFAULT,
+    val popupTimeoutBehaviour: PopupTimeoutBehaviour = PopupTimeoutBehaviour.DEFAULT
 ) {
     val activeTimerCombination: TimerPresets.TimerCombinationPreset
         get() = TimerPresets.resolveActiveCombination(selectedTimerPresetId, customTimerPresets)
@@ -401,6 +436,7 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) {
         val TRASH_GUIDE_DISMISSED = booleanPreferencesKey("trash_guide_dismissed")
         val COMMUNITY_PROMPT_DISMISSED = booleanPreferencesKey("community_prompt_dismissed")
         val OVERLAY_LAYOUT_STYLE = stringPreferencesKey("overlay_layout_style")
+        val POPUP_TIMEOUT_BEHAVIOUR = stringPreferencesKey("popup_timeout_behaviour")
     }
 
     val preferencesFlow: Flow<UserPreferences> = dataStore.data
@@ -457,7 +493,8 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) {
             savedGuideDismissed = prefs[Keys.SAVED_GUIDE_DISMISSED] ?: false,
             trashGuideDismissed = prefs[Keys.TRASH_GUIDE_DISMISSED] ?: false,
             communityPromptDismissed = prefs[Keys.COMMUNITY_PROMPT_DISMISSED] ?: false,
-            overlayLayoutStyle = OverlayLayoutStyle.fromStoredValue(prefs[Keys.OVERLAY_LAYOUT_STYLE])
+            overlayLayoutStyle = OverlayLayoutStyle.fromStoredValue(prefs[Keys.OVERLAY_LAYOUT_STYLE]),
+            popupTimeoutBehaviour = PopupTimeoutBehaviour.fromStoredValue(prefs[Keys.POPUP_TIMEOUT_BEHAVIOUR])
         )
     }
 
@@ -734,6 +771,10 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) {
 
     suspend fun setOverlayLayoutStyle(style: OverlayLayoutStyle) {
         dataStore.edit { it[Keys.OVERLAY_LAYOUT_STYLE] = style.id }
+    }
+
+    suspend fun setPopupTimeoutBehaviour(behaviour: PopupTimeoutBehaviour) {
+        dataStore.edit { it[Keys.POPUP_TIMEOUT_BEHAVIOUR] = behaviour.storedValue }
     }
 
     companion object {
