@@ -6,8 +6,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,8 +21,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -40,9 +44,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.ishaan.shotbin.data.preferences.QuickRingSelectionState
+import com.ishaan.shotbin.data.preferences.TimerPresets
 import com.ishaan.shotbin.platform.OverlayPopupContent
-import com.ishaan.shotbin.ui.components.overlay.QuickRing
 
 /**
  * Shared stateless action callbacks for all four foreground Compose overlay layouts.
@@ -50,29 +53,137 @@ import com.ishaan.shotbin.ui.components.overlay.QuickRing
 data class OverlayLayoutCallbacks(
     val onKeep: () -> Unit,
     val onDelete: () -> Unit,
-    val onQuickRingCycle: () -> Unit,
-    val onQuickRingConfirm: () -> Unit,
-    val onDismiss: () -> Unit
+    val onSelectTimer: (Long) -> Unit,
+    val onToggleCustomEditor: () -> Unit,
+    val onDismiss: () -> Unit,
+    val onCustomMinus: () -> Unit,
+    val onCustomPlus: () -> Unit,
+    val onCustomApply: () -> Unit
 )
 
 /**
- * Single unified action row shared across all four overlay layouts:
- * `[ Keep ]  ( QuickRing )  [ Delete ]`
+ * Shared 2x2 timer grid displaying the 3 active combination durations plus Custom.
+ * Never hardcodes durations.
  */
 @Composable
-internal fun OverlayQuickRingActionRow(
-    itemKey: Long,
-    quickRingState: QuickRingSelectionState,
-    callbacks: OverlayLayoutCallbacks,
+internal fun OverlayTimerGrid2x2(
+    choices: List<Long>,
+    onSelectTimer: (Long) -> Unit,
+    onCustomClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    defaultTimerMillis: Long? = null
+) {
+    val resolved = choices.take(3).ifEmpty { TimerPresets.defaultCombination.durations }
+    @Composable
+    fun timerChip(ms: Long, chipModifier: Modifier) {
+        val label = TimerPresets.formatDuration(ms)
+        val isAccent = ms == defaultTimerMillis
+        FilledTonalButton(
+            onClick = { onSelectTimer(ms) },
+            colors = if (isAccent) {
+                ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            } else {
+                ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                )
+            },
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+            modifier = chipModifier
+                .heightIn(min = 42.dp)
+                .testTag("foreground_popup_timer_$label")
+        ) {
+            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            resolved.getOrNull(0)?.let { ms -> timerChip(ms, Modifier.weight(1f)) }
+            resolved.getOrNull(1)?.let { ms -> timerChip(ms, Modifier.weight(1f)) }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            resolved.getOrNull(2)?.let { ms -> timerChip(ms, Modifier.weight(1f)) }
+            OutlinedButton(
+                onClick = onCustomClick,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ),
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 42.dp)
+                    .testTag("foreground_popup_timer_custom")
+            ) {
+                Icon(Icons.Rounded.Schedule, contentDescription = null, modifier = Modifier.size(14.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Custom", maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun OverlayCustomMinutesEditor(
+    customMinutes: Int,
+    onMinus: () -> Unit,
+    onPlus: () -> Unit,
+    onApply: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        OutlinedButton(
+            onClick = onMinus,
+            contentPadding = PaddingValues(horizontal = 8.dp),
+            modifier = Modifier.testTag("foreground_popup_custom_minus")
+        ) { Text("−15m", maxLines = 1) }
+        Text(
+            text = TimerPresets.formatDuration(customMinutes * TimerPresets.MIN_DURATION_MILLIS),
+            style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        OutlinedButton(
+            onClick = onPlus,
+            contentPadding = PaddingValues(horizontal = 8.dp),
+            modifier = Modifier.testTag("foreground_popup_custom_plus")
+        ) { Text("+15m", maxLines = 1) }
+        Button(
+            onClick = onApply,
+            contentPadding = PaddingValues(horizontal = 10.dp),
+            modifier = Modifier.testTag("foreground_popup_custom_apply")
+        ) { Text("Set", maxLines = 1) }
+    }
+}
+
+@Composable
+internal fun OverlayKeepDeleteRow(
+    onKeep: () -> Unit,
+    onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Button(
-            onClick = callbacks.onKeep,
+            onClick = onKeep,
             colors = ButtonDefaults.buttonColors(
                 containerColor = MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = MaterialTheme.colorScheme.onSecondaryContainer
@@ -82,23 +193,10 @@ internal fun OverlayQuickRingActionRow(
                 .heightIn(min = 46.dp)
                 .testTag("foreground_popup_keep")
         ) {
-            Text(
-                text = quickRingState.confirmedPreset?.let { "Keep ${it.displayLabel}" } ?: "Keep",
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Text("Keep", maxLines = 1)
         }
-
-        QuickRing(
-            selectedPreset = quickRingState.selectedPreset,
-            isConfirmed = quickRingState.isCurrentSelectionConfirmed,
-            onCyclePreset = callbacks.onQuickRingCycle,
-            onConfirmPreset = callbacks.onQuickRingConfirm,
-            itemKey = itemKey
-        )
-
         OutlinedButton(
-            onClick = callbacks.onDelete,
+            onClick = onDelete,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
             colors = ButtonDefaults.outlinedButtonColors(
                 containerColor = MaterialTheme.colorScheme.errorContainer,
@@ -159,7 +257,8 @@ internal fun OverlayThumbnail(
 fun MinimalOverlayContent(
     content: OverlayPopupContent,
     progress: Float,
-    quickRingState: QuickRingSelectionState,
+    showCustomEditor: Boolean,
+    customMinutes: Int,
     callbacks: OverlayLayoutCallbacks,
     modifier: Modifier = Modifier
 ) {
@@ -213,10 +312,25 @@ fun MinimalOverlayContent(
                 .clip(ShotBinTokens.PillShape)
         )
 
-        OverlayQuickRingActionRow(
-            itemKey = content.mediaStoreId,
-            quickRingState = quickRingState,
-            callbacks = callbacks
+        OverlayTimerGrid2x2(
+            choices = content.resolvedTimerChoices(),
+            defaultTimerMillis = content.defaultTimerMillis,
+            onSelectTimer = callbacks.onSelectTimer,
+            onCustomClick = callbacks.onToggleCustomEditor
+        )
+
+        if (showCustomEditor) {
+            OverlayCustomMinutesEditor(
+                customMinutes = customMinutes,
+                onMinus = callbacks.onCustomMinus,
+                onPlus = callbacks.onCustomPlus,
+                onApply = callbacks.onCustomApply
+            )
+        }
+
+        OverlayKeepDeleteRow(
+            onKeep = callbacks.onKeep,
+            onDelete = callbacks.onDelete
         )
     }
 }
@@ -229,7 +343,8 @@ fun MinimalOverlayContent(
 fun SplitViewOverlayContent(
     content: OverlayPopupContent,
     progress: Float,
-    quickRingState: QuickRingSelectionState,
+    showCustomEditor: Boolean,
+    customMinutes: Int,
     callbacks: OverlayLayoutCallbacks,
     modifier: Modifier = Modifier
 ) {
@@ -249,7 +364,7 @@ fun SplitViewOverlayContent(
                         .height(92.dp)
                         .testTag("overlay_preview_image")
                 )
-                SplitActionColumn(content, progress, quickRingState, callbacks)
+                SplitActionColumn(content, progress, showCustomEditor, customMinutes, callbacks)
             }
         } else {
             Row(
@@ -260,12 +375,12 @@ fun SplitViewOverlayContent(
                 OverlayThumbnail(
                     contentUri = content.contentUri,
                     modifier = Modifier
-                        .width(92.dp)
-                        .height(128.dp)
+                        .width(96.dp)
+                        .height(176.dp)
                         .testTag("overlay_preview_image")
                 )
                 Box(modifier = Modifier.weight(1f)) {
-                    SplitActionColumn(content, progress, quickRingState, callbacks)
+                    SplitActionColumn(content, progress, showCustomEditor, customMinutes, callbacks)
                 }
             }
         }
@@ -276,7 +391,8 @@ fun SplitViewOverlayContent(
 private fun SplitActionColumn(
     content: OverlayPopupContent,
     progress: Float,
-    quickRingState: QuickRingSelectionState,
+    showCustomEditor: Boolean,
+    customMinutes: Int,
     callbacks: OverlayLayoutCallbacks
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -322,10 +438,25 @@ private fun SplitActionColumn(
                 .clip(ShotBinTokens.PillShape)
         )
 
-        OverlayQuickRingActionRow(
-            itemKey = content.mediaStoreId,
-            quickRingState = quickRingState,
-            callbacks = callbacks
+        OverlayTimerGrid2x2(
+            choices = content.resolvedTimerChoices(),
+            defaultTimerMillis = content.defaultTimerMillis,
+            onSelectTimer = callbacks.onSelectTimer,
+            onCustomClick = callbacks.onToggleCustomEditor
+        )
+
+        if (showCustomEditor) {
+            OverlayCustomMinutesEditor(
+                customMinutes = customMinutes,
+                onMinus = callbacks.onCustomMinus,
+                onPlus = callbacks.onCustomPlus,
+                onApply = callbacks.onCustomApply
+            )
+        }
+
+        OverlayKeepDeleteRow(
+            onKeep = callbacks.onKeep,
+            onDelete = callbacks.onDelete
         )
     }
 }
@@ -337,7 +468,8 @@ private fun SplitActionColumn(
 fun PreviewFocusOverlayContent(
     content: OverlayPopupContent,
     progress: Float,
-    quickRingState: QuickRingSelectionState,
+    showCustomEditor: Boolean,
+    customMinutes: Int,
     callbacks: OverlayLayoutCallbacks,
     modifier: Modifier = Modifier
 ) {
@@ -407,10 +539,25 @@ fun PreviewFocusOverlayContent(
                 .clip(ShotBinTokens.PillShape)
         )
 
-        OverlayQuickRingActionRow(
-            itemKey = content.mediaStoreId,
-            quickRingState = quickRingState,
-            callbacks = callbacks
+        OverlayTimerGrid2x2(
+            choices = content.resolvedTimerChoices(),
+            defaultTimerMillis = content.defaultTimerMillis,
+            onSelectTimer = callbacks.onSelectTimer,
+            onCustomClick = callbacks.onToggleCustomEditor
+        )
+
+        if (showCustomEditor) {
+            OverlayCustomMinutesEditor(
+                customMinutes = customMinutes,
+                onMinus = callbacks.onCustomMinus,
+                onPlus = callbacks.onCustomPlus,
+                onApply = callbacks.onCustomApply
+            )
+        }
+
+        OverlayKeepDeleteRow(
+            onKeep = callbacks.onKeep,
+            onDelete = callbacks.onDelete
         )
     }
 }
@@ -422,7 +569,8 @@ fun PreviewFocusOverlayContent(
 fun BottomDockOverlayContent(
     content: OverlayPopupContent,
     progress: Float,
-    quickRingState: QuickRingSelectionState,
+    showCustomEditor: Boolean,
+    customMinutes: Int,
     callbacks: OverlayLayoutCallbacks,
     modifier: Modifier = Modifier
 ) {
@@ -482,10 +630,25 @@ fun BottomDockOverlayContent(
                 .clip(ShotBinTokens.PillShape)
         )
 
-        OverlayQuickRingActionRow(
-            itemKey = content.mediaStoreId,
-            quickRingState = quickRingState,
-            callbacks = callbacks
+        OverlayTimerGrid2x2(
+            choices = content.resolvedTimerChoices(),
+            defaultTimerMillis = content.defaultTimerMillis,
+            onSelectTimer = callbacks.onSelectTimer,
+            onCustomClick = callbacks.onToggleCustomEditor
+        )
+
+        if (showCustomEditor) {
+            OverlayCustomMinutesEditor(
+                customMinutes = customMinutes,
+                onMinus = callbacks.onCustomMinus,
+                onPlus = callbacks.onCustomPlus,
+                onApply = callbacks.onCustomApply
+            )
+        }
+
+        OverlayKeepDeleteRow(
+            onKeep = callbacks.onKeep,
+            onDelete = callbacks.onDelete
         )
     }
 }

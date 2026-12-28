@@ -15,6 +15,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -26,7 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.ishaan.shotbin.BuildConfig
 import com.ishaan.shotbin.data.preferences.OverlayLayoutStyle
-import com.ishaan.shotbin.data.preferences.QuickRingSelectionState
+import com.ishaan.shotbin.data.preferences.TimerPresets
 import com.ishaan.shotbin.platform.ForegroundPopupState
 import com.ishaan.shotbin.platform.OverlayPopupContent
 import com.ishaan.shotbin.ui.theme.LocalShotBinColors
@@ -38,13 +39,12 @@ import kotlinx.coroutines.delay
 /**
  * Lifecycle-aware in-app Compose popup host used when ShotBin is in the RESUMED foreground state.
  *
- * Uses the shared [QuickRingSelectionState] bound strictly to `state.entity.mediaStoreId`,
- * resetting every new screenshot to `24h` with no leaked confirmation state.
+ * Explicitly applies [ForegroundPopupState.themeConfig] (the exact same resolved
+ * [com.ishaan.shotbin.ui.theme.OverlayThemeConfig] consumed by the background WindowManager overlay)
+ * instead of relying solely on ambient Activity theme inheritance.
  *
- * - Tap on QuickRing cycles `24h → 1h → 6h → 12h → 24h`.
- * - Hold (~1s) on QuickRing confirms the selected duration for the active screenshot.
- * - Keep applies the confirmed duration through existing scheduling (`onSelectTimer`),
- *   or runs normal `onKeep` when no duration was confirmed.
+ * Locking [remember]ed layout style to `mediaStoreId` guarantees that changing preferences in
+ * Settings never resets an active 5-second countdown.
  */
 @Composable
 fun ForegroundDecisionPopupHost(
@@ -60,9 +60,8 @@ fun ForegroundDecisionPopupHost(
     val activeStyle = remember(state.entity.mediaStoreId) { state.layoutStyle }
     var isVisible by remember(state.entity.mediaStoreId) { mutableStateOf(false) }
     var progress by remember(state.entity.mediaStoreId) { mutableFloatStateOf(1f) }
-    var quickRingState by remember(state.entity.mediaStoreId) {
-        mutableStateOf(QuickRingSelectionState.initial(state.entity.mediaStoreId))
-    }
+    var showCustomEditor by remember(state.entity.mediaStoreId) { mutableStateOf(false) }
+    var customMinutes by remember(state.entity.mediaStoreId) { mutableIntStateOf(60) }
 
     val themeConfig = state.themeConfig
     LaunchedEffect(activeStyle, themeConfig?.revision, themeConfig?.primary, themeConfig?.effectiveIsDark) {
@@ -71,10 +70,9 @@ fun ForegroundDecisionPopupHost(
         }
     }
 
-    // Countdown key strictly excludes themeConfig, layoutStyle, and QuickRing cycling so
-    // nothing accidentally resets the 5-second auto-Keep / timeout countdown.
-    LaunchedEffect(state.entity.mediaStoreId, isVisible) {
-        if (!isVisible) return@LaunchedEffect
+    // Countdown key strictly excludes themeConfig and layoutStyle so live theme updates never reset it.
+    LaunchedEffect(state.entity.mediaStoreId, isVisible, showCustomEditor) {
+        if (!isVisible || showCustomEditor) return@LaunchedEffect
         onVisible(state.entity.mediaStoreId)
         val totalMs = 5_000L
         val stepMs = 50L
@@ -87,16 +85,7 @@ fun ForegroundDecisionPopupHost(
         onTimeout(state.entity.mediaStoreId)
     }
 
-    val content = remember(
-        state.entity,
-        state.timerChoicesMillis,
-        state.defaultTimerMillis,
-        state.selectedPresetName,
-        state.queuePosition,
-        state.queueTotal,
-        state.timeoutBehaviour,
-        activeStyle
-    ) {
+    val content = remember(state.entity, state.timerChoicesMillis, state.defaultTimerMillis, state.selectedPresetName, state.queuePosition, state.queueTotal, state.timeoutBehaviour, activeStyle) {
         OverlayPopupContent.fromEntity(
             entity = state.entity,
             timerChoicesMillis = state.timerChoicesMillis,
@@ -110,31 +99,21 @@ fun ForegroundDecisionPopupHost(
         )
     }
 
-    val currentMediaId = state.entity.mediaStoreId
-    val callbacks = remember(currentMediaId, quickRingState) {
+    val callbacks = remember(state.entity.mediaStoreId, customMinutes) {
         OverlayLayoutCallbacks(
-            onKeep = {
-                val confirmed = quickRingState
-                    .takeIf { it.mediaStoreId == currentMediaId }
-                    ?.confirmedPreset
-                if (confirmed != null) {
-                    onSelectTimer(currentMediaId, confirmed.durationMillis)
-                } else {
-                    onKeep(currentMediaId)
-                }
-            },
-            onDelete = { onDelete(currentMediaId) },
-            onQuickRingCycle = {
-                if (quickRingState.mediaStoreId == currentMediaId) {
-                    quickRingState = quickRingState.cycleNext()
-                }
-            },
-            onQuickRingConfirm = {
-                if (quickRingState.mediaStoreId == currentMediaId) {
-                    quickRingState = quickRingState.confirmCurrent()
-                }
-            },
-            onDismiss = { onManualDismiss(currentMediaId) }
+            onKeep = { onKeep(state.entity.mediaStoreId) },
+            onDelete = { onDelete(state.entity.mediaStoreId) },
+            onSelectTimer = { durationMillis -> onSelectTimer(state.entity.mediaStoreId, durationMillis) },
+            onToggleCustomEditor = { showCustomEditor = !showCustomEditor },
+            onDismiss = { onManualDismiss(state.entity.mediaStoreId) },
+            onCustomMinus = { customMinutes = (customMinutes - 15).coerceAtLeast(15) },
+            onCustomPlus = { customMinutes = (customMinutes + 15).coerceAtMost(7 * 24 * 60) },
+            onCustomApply = {
+                onSelectTimer(
+                    state.entity.mediaStoreId,
+                    customMinutes * TimerPresets.MIN_DURATION_MILLIS
+                )
+            }
         )
     }
 
@@ -171,25 +150,29 @@ fun ForegroundDecisionPopupHost(
                     OverlayLayoutStyle.MINIMAL -> MinimalOverlayContent(
                         content = content,
                         progress = progress,
-                        quickRingState = quickRingState,
+                        showCustomEditor = showCustomEditor,
+                        customMinutes = customMinutes,
                         callbacks = callbacks
                     )
                     OverlayLayoutStyle.SPLIT_VIEW -> SplitViewOverlayContent(
                         content = content,
                         progress = progress,
-                        quickRingState = quickRingState,
+                        showCustomEditor = showCustomEditor,
+                        customMinutes = customMinutes,
                         callbacks = callbacks
                     )
                     OverlayLayoutStyle.PREVIEW_FOCUS -> PreviewFocusOverlayContent(
                         content = content,
                         progress = progress,
-                        quickRingState = quickRingState,
+                        showCustomEditor = showCustomEditor,
+                        customMinutes = customMinutes,
                         callbacks = callbacks
                     )
                     OverlayLayoutStyle.BOTTOM_DOCK -> BottomDockOverlayContent(
                         content = content,
                         progress = progress,
-                        quickRingState = quickRingState,
+                        showCustomEditor = showCustomEditor,
+                        customMinutes = customMinutes,
                         callbacks = callbacks
                     )
                 }

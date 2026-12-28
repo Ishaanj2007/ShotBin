@@ -1,16 +1,12 @@
 package com.ishaan.shotbin.platform
 
-import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ImageDecoder
-import android.graphics.Paint
 import android.graphics.PixelFormat
-import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.CountDownTimer
@@ -20,7 +16,6 @@ import android.provider.Settings
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -38,14 +33,10 @@ import com.ishaan.shotbin.R
 import com.ishaan.shotbin.data.local.ScreenshotEntity
 import com.ishaan.shotbin.data.preferences.OverlayLayoutStyle
 import com.ishaan.shotbin.data.preferences.PopupTimeoutBehaviour
-import com.ishaan.shotbin.data.preferences.QuickRingPreset
-import com.ishaan.shotbin.data.preferences.QuickRingPresets
-import com.ishaan.shotbin.data.preferences.QuickRingSelectionState
 import com.ishaan.shotbin.data.preferences.ThemeMode
 import com.ishaan.shotbin.data.preferences.ThemePreset
 import com.ishaan.shotbin.data.preferences.TimerPresets
 import com.ishaan.shotbin.domain.ScreenshotLifecycleEngine
-import com.ishaan.shotbin.ui.components.overlay.QuickRingGestureStateMachine
 import com.ishaan.shotbin.ui.theme.DynamicThemeProvider
 import com.ishaan.shotbin.ui.theme.OverlayThemeConfig
 import com.ishaan.shotbin.ui.theme.OverlayThemeResolver
@@ -211,7 +202,6 @@ open class OverlayPopupController(
         const val TAG_TIMER_PANEL = "shotbin_overlay_timer_panel"
         const val TAG_KEEP_BUTTON = "shotbin_overlay_keep"
         const val TAG_TIMER_BUTTON = "shotbin_overlay_timer"
-        const val TAG_QUICK_RING = "shotbin_overlay_quick_ring"
         const val TAG_DELETE_BUTTON = "shotbin_overlay_delete"
         const val TAG_CUSTOM_TIMER_BUTTON = "shotbin_overlay_custom_timer"
         const val TAG_TIMER_BACK_BUTTON = "shotbin_overlay_timer_back"
@@ -556,12 +546,9 @@ open class OverlayPopupController(
             )
         }
 
-        var activeQuickRingView: QuickRingNativeView? = null
-
         fun commitAndDismiss(action: () -> Unit) {
             if (actionCommitted) return
             actionCommitted = true
-            activeQuickRingView?.cancelForDismissOrSwitch()
             activeTimer?.cancel()
             activeTimer = null
             animateOutAndRemove(rootContainer) {
@@ -1005,7 +992,6 @@ open class OverlayPopupController(
 
         val actionsRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -1390,10 +1376,8 @@ open class OverlayPopupController(
         timerPanel.addView(timerBackButton)
 
         // ---------------------------------------------------------------------
-        // 5. Primary Actions Row: [ Keep ]  ( QuickRing )  [ Delete ]
+        // 5. Primary Actions Row: Keep (positive), Timer (secondary), Delete (destructive)
         // ---------------------------------------------------------------------
-        var quickRingState = QuickRingSelectionState.initial(entity.mediaStoreId)
-
         val keepBtn = createActionPill(
             label = "Keep",
             bgColor = palette.keepBg,
@@ -1405,54 +1389,30 @@ open class OverlayPopupController(
             endMarginDp = 4,
             testTag = TAG_KEEP_BUTTON
         ) {
-            val confirmed = quickRingState.confirmedPreset
-            commitAndDismiss {
-                if (confirmed != null) {
-                    callbacks.onSelectTimer(
-                        mediaStoreId = entity.mediaStoreId,
-                        durationMillis = confirmed.durationMillis,
-                        isCustomSelection = false
-                    )
-                } else {
-                    callbacks.onKeep(entity.mediaStoreId)
-                }
-            }
+            commitAndDismiss { callbacks.onKeep(entity.mediaStoreId) }
         }
 
-        val quickRingView = QuickRingNativeView(
-            context = context,
-            palette = palette,
-            onCyclePreset = {},
-            onConfirmPreset = {}
-        ).apply {
-            tag = TAG_QUICK_RING
-            bindState(
-                preset = quickRingState.selectedPreset,
-                confirmed = quickRingState.isCurrentSelectionConfirmed
-            )
-            layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply {
-                marginStart = dp(4)
-                marginEnd = dp(4)
-            }
-        }
-        activeQuickRingView = quickRingView
-        quickRingView.onCyclePreset = {
-            if (!actionCommitted && currentMediaId == entity.mediaStoreId) {
-                quickRingState = quickRingState.cycleNext()
-                quickRingView.bindState(
-                    preset = quickRingState.selectedPreset,
-                    confirmed = quickRingState.isCurrentSelectionConfirmed
-                )
-            }
-        }
-        quickRingView.onConfirmPreset = {
-            if (!actionCommitted && currentMediaId == entity.mediaStoreId) {
-                quickRingState = quickRingState.confirmCurrent()
-                keepBtn.text = quickRingState.confirmedPreset?.let { "Keep ${it.displayLabel}" } ?: "Keep"
-                quickRingView.bindState(
-                    preset = quickRingState.selectedPreset,
-                    confirmed = quickRingState.isCurrentSelectionConfirmed
-                )
+        val timerBtn = createActionPill(
+            label = "Timer",
+            bgColor = palette.timerBg,
+            textColor = palette.timerText,
+            strokeColor = null,
+            weight = 1f,
+            minHeightDp = 48,
+            startMarginDp = 4,
+            endMarginDp = 4,
+            testTag = TAG_TIMER_BUTTON
+        ) {
+            if (timerPanel.isVisible || customEditorPanel.isVisible) {
+                timerPanel.visibility = View.GONE
+                customEditorPanel.visibility = View.GONE
+                actionsRow.visibility = View.VISIBLE
+                startCountdown(remainingMillis.coerceAtLeast(1_500L))
+            } else {
+                pauseCountdownForTimerPicker()
+                timerPanel.alpha = 0f
+                timerPanel.visibility = View.VISIBLE
+                timerPanel.animate().alpha(1f).setDuration(180L).start()
             }
         }
 
@@ -1471,7 +1431,7 @@ open class OverlayPopupController(
         }
 
         actionsRow.addView(keepBtn)
-        actionsRow.addView(quickRingView)
+        actionsRow.addView(timerBtn)
         actionsRow.addView(deleteBtn)
 
         val layoutApplied = runCatching {
@@ -1652,7 +1612,8 @@ open class OverlayPopupController(
             (progressFill.background as? GradientDrawable)?.setColor(p.progressFill)
             (keepBtn.background as? GradientDrawable)?.setColor(p.keepBg)
             keepBtn.setTextColor(p.keepText)
-            quickRingView.updateTheme(p)
+            (timerBtn.background as? GradientDrawable)?.setColor(p.timerBg)
+            timerBtn.setTextColor(p.timerText)
             (deleteBtn.background as? GradientDrawable)?.setColor(p.deleteBg)
             deleteBtn.setTextColor(p.deleteText)
         }
@@ -1720,7 +1681,6 @@ open class OverlayPopupController(
             }
 
             override fun onViewDetachedFromWindow(v: View) {
-                quickRingView.cancelForDismissOrSwitch()
                 activeTimer?.cancel()
                 activeTimer = null
                 if (!actionCommitted) {
@@ -1885,313 +1845,4 @@ open class OverlayPopupController(
             value.toFloat(),
             context.resources.displayMetrics
         ).toInt()
-}
-
-/**
- * Lightweight native Canvas implementation of ShotBin's circular Quick Ring control for the
- * background [WindowManager] overlay. Reuses [QuickRingPresets] and [QuickRingGestureStateMachine]
- * so tap-to-cycle and ~1s hold-to-confirm behave identically to the Compose foreground popup.
- */
-private class QuickRingNativeView(
-    context: Context,
-    palette: OverlayPopupPalette,
-    var onCyclePreset: () -> Unit,
-    var onConfirmPreset: () -> Unit
-) : View(context) {
-
-    private val density = context.resources.displayMetrics.density
-    private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
-    private val ringHandler = Handler(Looper.getMainLooper())
-    private val gestureMachine = QuickRingGestureStateMachine(QuickRingPresets.HOLD_CONFIRM_DURATION_MILLIS)
-
-    private var currentPreset: QuickRingPreset = QuickRingPresets.defaultPreset
-    private var isConfirmed: Boolean = false
-    private var holdProgress: Float = 0f
-    private var animatedPresetFraction: Float = computePresetFraction(QuickRingPresets.defaultPreset)
-    private var bloomProgress: Float = 0f
-
-    private var presetAnimator: ValueAnimator? = null
-    private var holdResetAnimator: ValueAnimator? = null
-    private var bloomAnimator: ValueAnimator? = null
-
-    private var trackColor: Int = withAlpha(palette.cardStroke, 180)
-    private var accentColor: Int = palette.progressFill
-    private var confirmedFillColor: Int = withAlpha(palette.badgeBg, 155)
-    private var normalTextColor: Int = palette.titleText
-    private var confirmedTextColor: Int = palette.badgeIcon
-
-    private val strokePx = 3f * density
-    private val holdStrokePx = 4.5f * density
-    private val ringDiameterPx = 46f * density
-    private val arcRect = RectF()
-    private val smoothInterpolator = DecelerateInterpolator(1.5f)
-
-    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-    }
-    private val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeWidth = strokePx
-    }
-    private val arcPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeWidth = strokePx
-    }
-    private val holdPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeWidth = holdStrokePx
-    }
-    private val bloomPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-    }
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        textAlign = Paint.Align.CENTER
-        typeface = Typeface.DEFAULT_BOLD
-        textSize = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_SP,
-            12f,
-            context.resources.displayMetrics
-        )
-    }
-
-    private var downX = 0f
-    private var downY = 0f
-    private var confirmedDuringGesture = false
-    private var cancelledDuringGesture = false
-
-    private val holdTickRunnable = object : Runnable {
-        override fun run() {
-            if (!isAttachedToWindow || confirmedDuringGesture || cancelledDuringGesture) return
-            val outcome = gestureMachine.onAdvance(16L)
-            holdProgress = gestureMachine.holdProgress
-            if (outcome == QuickRingGestureStateMachine.Outcome.HOLD_CONFIRM) {
-                confirmedDuringGesture = true
-                holdProgress = 1f
-                performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-                startConfirmationBloom()
-                onConfirmPreset()
-                invalidate()
-                return
-            }
-            invalidate()
-            ringHandler.postDelayed(this, 16L)
-        }
-    }
-
-    init {
-        isClickable = true
-        isFocusable = false
-        updateContentDescription()
-    }
-
-    fun bindState(preset: QuickRingPreset, confirmed: Boolean) {
-        val targetFraction = computePresetFraction(preset)
-        val changedPreset = currentPreset.id != preset.id
-        currentPreset = preset
-        isConfirmed = confirmed
-        updateContentDescription()
-        if (changedPreset && isAttachedToWindow) {
-            presetAnimator?.cancel()
-            val startFraction = animatedPresetFraction
-            presetAnimator = ValueAnimator.ofFloat(startFraction, targetFraction).apply {
-                duration = 200L
-                interpolator = smoothInterpolator
-                addUpdateListener { anim ->
-                    animatedPresetFraction = anim.animatedValue as Float
-                    invalidate()
-                }
-                start()
-            }
-        } else {
-            presetAnimator?.cancel()
-            animatedPresetFraction = targetFraction
-            invalidate()
-        }
-    }
-
-    private fun computePresetFraction(preset: QuickRingPreset): Float {
-        val totalPresets = QuickRingPresets.availablePresets().size.coerceAtLeast(1)
-        return (QuickRingPresets.indexOf(preset) + 1).toFloat() / totalPresets.toFloat()
-    }
-
-    private fun startConfirmationBloom() {
-        bloomAnimator?.cancel()
-        bloomAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 360L
-            interpolator = smoothInterpolator
-            addUpdateListener { anim ->
-                bloomProgress = anim.animatedValue as Float
-                invalidate()
-            }
-            start()
-        }
-    }
-
-    private fun animateHoldProgressToIdle() {
-        val start = holdProgress
-        holdResetAnimator?.cancel()
-        if (start <= 0.01f) {
-            holdProgress = 0f
-            invalidate()
-            return
-        }
-        holdResetAnimator = ValueAnimator.ofFloat(start, 0f).apply {
-            duration = 180L
-            interpolator = smoothInterpolator
-            addUpdateListener { anim ->
-                holdProgress = anim.animatedValue as Float
-                invalidate()
-            }
-            start()
-        }
-    }
-
-    fun updateTheme(palette: OverlayPopupPalette) {
-        trackColor = withAlpha(palette.cardStroke, 180)
-        accentColor = palette.progressFill
-        confirmedFillColor = withAlpha(palette.badgeBg, 155)
-        normalTextColor = palette.titleText
-        confirmedTextColor = palette.badgeIcon
-        invalidate()
-    }
-
-    private fun updateContentDescription() {
-        contentDescription = if (isConfirmed) {
-            "Expiry timer ${currentPreset.displayLabel}, confirmed"
-        } else {
-            "Expiry timer ${currentPreset.displayLabel}. Tap to cycle, hold to confirm."
-        }
-    }
-
-    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val target = (48f * density).roundToInt()
-        setMeasuredDimension(
-            resolveSize(target, widthMeasureSpec),
-            resolveSize(target, heightMeasureSpec)
-        )
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        val cx = width / 2f
-        val cy = height / 2f
-        val effectiveSize = minOf(ringDiameterPx, minOf(width, height).toFloat())
-        val radius = (effectiveSize - strokePx) / 2f
-        arcRect.set(cx - radius, cy - radius, cx + radius, cy + radius)
-
-        if (isConfirmed) {
-            fillPaint.color = confirmedFillColor
-            canvas.drawCircle(cx, cy, (effectiveSize - strokePx * 1.4f) / 2f, fillPaint)
-        }
-
-        trackPaint.color = trackColor
-        canvas.drawArc(arcRect, 0f, 360f, false, trackPaint)
-
-        arcPaint.color = if (isConfirmed) accentColor else withAlpha(accentColor, 184)
-        canvas.drawArc(arcRect, -90f, 360f * animatedPresetFraction, false, arcPaint)
-
-        val clampedHold = holdProgress.coerceIn(0f, 1f)
-        if (clampedHold > 0.01f) {
-            holdPaint.color = accentColor
-            canvas.drawArc(arcRect, -90f, 360f * clampedHold, false, holdPaint)
-        }
-
-        if (bloomProgress > 0.005f) {
-            val extraRadius = 7f * density * bloomProgress
-            val bloomAlpha = ((1f - bloomProgress) * 0.42f * 255f).roundToInt().coerceIn(0, 255)
-            bloomPaint.color = withAlpha(accentColor, bloomAlpha)
-            bloomPaint.strokeWidth = (2f * (1f - bloomProgress * 0.5f)) * density
-            canvas.drawCircle(cx, cy, radius + extraRadius, bloomPaint)
-        }
-
-        textPaint.color = if (isConfirmed) confirmedTextColor else normalTextColor
-        val fm = textPaint.fontMetrics
-        val baseline = cy - (fm.ascent + fm.descent) / 2f
-        canvas.drawText(currentPreset.displayLabel, cx, baseline, textPaint)
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                parent?.requestDisallowInterceptTouchEvent(true)
-                holdResetAnimator?.cancel()
-                downX = event.x
-                downY = event.y
-                confirmedDuringGesture = false
-                cancelledDuringGesture = false
-                holdProgress = 0f
-                gestureMachine.onPointerDown()
-                ringHandler.removeCallbacks(holdTickRunnable)
-                ringHandler.postDelayed(holdTickRunnable, 16L)
-                invalidate()
-                return true
-            }
-            MotionEvent.ACTION_MOVE -> {
-                if (event.pointerCount > 1) {
-                    cancelActiveGesture()
-                    return true
-                }
-                val dx = event.x - downX
-                val dy = event.y - downY
-                if ((dx * dx + dy * dy) > (touchSlop * 2.5f) * (touchSlop * 2.5f)) {
-                    cancelActiveGesture()
-                }
-                return true
-            }
-            MotionEvent.ACTION_UP -> {
-                ringHandler.removeCallbacks(holdTickRunnable)
-                if (!cancelledDuringGesture) {
-                    val outcome = gestureMachine.onPointerUp()
-                    if (outcome == QuickRingGestureStateMachine.Outcome.TAP_CYCLE && !confirmedDuringGesture) {
-                        onCyclePreset()
-                        performClick()
-                    }
-                } else {
-                    gestureMachine.onCancel()
-                }
-                animateHoldProgressToIdle()
-                return true
-            }
-            MotionEvent.ACTION_CANCEL -> {
-                cancelActiveGesture()
-                return true
-            }
-            else -> return super.onTouchEvent(event)
-        }
-    }
-
-    override fun performClick(): Boolean {
-        return super.performClick()
-    }
-
-    private fun cancelActiveGesture() {
-        cancelledDuringGesture = true
-        ringHandler.removeCallbacks(holdTickRunnable)
-        gestureMachine.onCancel()
-        animateHoldProgressToIdle()
-    }
-
-    fun cancelForDismissOrSwitch() {
-        cancelledDuringGesture = true
-        ringHandler.removeCallbacks(holdTickRunnable)
-        presetAnimator?.cancel()
-        holdResetAnimator?.cancel()
-        bloomAnimator?.cancel()
-        bloomProgress = 0f
-        gestureMachine.reset()
-        holdProgress = 0f
-        invalidate()
-    }
-
-    override fun onDetachedFromWindow() {
-        cancelForDismissOrSwitch()
-        super.onDetachedFromWindow()
-    }
-
-    private fun withAlpha(argb: Int, alpha: Int): Int =
-        (alpha.coerceIn(0, 255) shl 24) or (argb and 0x00FFFFFF)
 }
