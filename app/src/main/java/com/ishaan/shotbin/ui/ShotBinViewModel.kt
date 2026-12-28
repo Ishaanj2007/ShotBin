@@ -1827,6 +1827,12 @@ class ShotBinViewModel(
         }
     }
 
+    fun setPopupTimeoutBehaviour(behaviour: com.ishaan.shotbin.data.preferences.PopupTimeoutBehaviour) {
+        viewModelScope.launch(Dispatchers.IO) {
+            container.preferencesRepository.setPopupTimeoutBehaviour(behaviour)
+        }
+    }
+
     fun setThemePreset(preset: ThemePreset) {
         viewModelScope.launch(Dispatchers.IO) {
             container.preferencesRepository.setThemePreset(preset)

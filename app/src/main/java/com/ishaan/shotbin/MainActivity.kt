@@ -546,6 +546,7 @@ class MainActivity : ComponentActivity() {
                                 onSetThemePreset = viewModel::setThemePreset,
                                 onSetThemeMode = viewModel::setThemeMode,
                                 onSetOverlayLayoutStyle = viewModel::setOverlayLayoutStyle,
+                                onSetPopupTimeoutBehaviour = viewModel::setPopupTimeoutBehaviour,
                                 overlayThemeConfig = sharedOverlayTheme,
                                 onSetDynamicColor = viewModel::setUseDynamicColor,
                                 onAddCustomFolder = viewModel::addCustomFolder,

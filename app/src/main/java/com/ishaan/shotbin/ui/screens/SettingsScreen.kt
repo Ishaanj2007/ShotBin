@@ -88,6 +88,7 @@ import com.ishaan.shotbin.data.preferences.DeletionMode
 import com.ishaan.shotbin.data.preferences.ItemsDeletedCountingRule
 import com.ishaan.shotbin.data.preferences.SwipeAction
 import com.ishaan.shotbin.data.preferences.OverlayLayoutStyle
+import com.ishaan.shotbin.data.preferences.PopupTimeoutBehaviour
 import com.ishaan.shotbin.data.preferences.ThemeMode
 import com.ishaan.shotbin.data.preferences.ThemePreset
 import com.ishaan.shotbin.data.preferences.TimerPresets
@@ -130,6 +131,7 @@ fun SettingsScreen(
     onSetSwipeLeft: (SwipeAction) -> Unit,
     onSetThemeMode: (ThemeMode) -> Unit,
     onSetOverlayLayoutStyle: (OverlayLayoutStyle) -> Unit = {},
+    onSetPopupTimeoutBehaviour: (PopupTimeoutBehaviour) -> Unit = {},
     overlayThemeConfig: OverlayThemeConfig? = null,
     onSetDynamicColor: (Boolean) -> Unit = {},
     onAddCustomFolder: (String) -> Unit,
@@ -757,11 +759,64 @@ fun SettingsScreen(
                                 )
                             }
 
-                            Text(
-                                text = "Ignoring or dismissing the 5s popup or notification keeps screenshots permanently.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            ShotBinInsetDivider()
+
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = "Popup Timeout Behaviour",
+                                        style = MaterialTheme.typography.titleSmall
+                                    )
+                                    Text(
+                                        text = "Choose what happens when you don't respond within 5 seconds.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                PopupTimeoutBehaviour.entries.forEach { behaviour ->
+                                    val isSelected = preferences.popupTimeoutBehaviour == behaviour
+                                    val detailText = when (behaviour) {
+                                        PopupTimeoutBehaviour.KEEP ->
+                                            "No action = Keep. Your screenshot stays safe."
+                                        PopupTimeoutBehaviour.APPLY_DEFAULT_TIMER ->
+                                            "No action = Apply your default timer (${TimerPresets.formatDuration(preferences.defaultTimerMillis)})."
+                                    }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(ShotBinTokens.ControlShape)
+                                            .clickable { onSetPopupTimeoutBehaviour(behaviour) }
+                                            .padding(horizontal = 4.dp, vertical = 6.dp)
+                                            .testTag("settings_timeout_${behaviour.storedValue.lowercase()}"),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        RadioButton(
+                                            selected = isSelected,
+                                            onClick = null
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = behaviour.label,
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSurface
+                                            )
+                                            Text(
+                                                text = detailText,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                                Text(
+                                    text = "Explicitly dismissing the popup or interrupting the overlay keeps screenshots safe.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
 
                         ShotBinInsetDivider()
