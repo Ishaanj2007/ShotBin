@@ -110,24 +110,31 @@ fun ForegroundDecisionPopupHost(
         )
     }
 
-    val callbacks = remember(state.entity.mediaStoreId, quickRingState) {
+    val currentMediaId = state.entity.mediaStoreId
+    val callbacks = remember(currentMediaId, quickRingState) {
         OverlayLayoutCallbacks(
             onKeep = {
-                val confirmed = quickRingState.confirmedPreset
+                val confirmed = quickRingState
+                    .takeIf { it.mediaStoreId == currentMediaId }
+                    ?.confirmedPreset
                 if (confirmed != null) {
-                    onSelectTimer(state.entity.mediaStoreId, confirmed.durationMillis)
+                    onSelectTimer(currentMediaId, confirmed.durationMillis)
                 } else {
-                    onKeep(state.entity.mediaStoreId)
+                    onKeep(currentMediaId)
                 }
             },
-            onDelete = { onDelete(state.entity.mediaStoreId) },
+            onDelete = { onDelete(currentMediaId) },
             onQuickRingCycle = {
-                quickRingState = quickRingState.cycleNext()
+                if (quickRingState.mediaStoreId == currentMediaId) {
+                    quickRingState = quickRingState.cycleNext()
+                }
             },
             onQuickRingConfirm = {
-                quickRingState = quickRingState.confirmCurrent()
+                if (quickRingState.mediaStoreId == currentMediaId) {
+                    quickRingState = quickRingState.confirmCurrent()
+                }
             },
-            onDismiss = { onManualDismiss(state.entity.mediaStoreId) }
+            onDismiss = { onManualDismiss(currentMediaId) }
         )
     }
 

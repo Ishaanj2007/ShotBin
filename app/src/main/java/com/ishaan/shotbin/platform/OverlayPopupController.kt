@@ -556,9 +556,12 @@ open class OverlayPopupController(
             )
         }
 
+        var activeQuickRingView: QuickRingNativeView? = null
+
         fun commitAndDismiss(action: () -> Unit) {
             if (actionCommitted) return
             actionCommitted = true
+            activeQuickRingView?.cancelForDismissOrSwitch()
             activeTimer?.cancel()
             activeTimer = null
             animateOutAndRemove(rootContainer) {
@@ -1419,13 +1422,8 @@ open class OverlayPopupController(
         val quickRingView = QuickRingNativeView(
             context = context,
             palette = palette,
-            onCyclePreset = {
-                quickRingState = quickRingState.cycleNext()
-            },
-            onConfirmPreset = {
-                quickRingState = quickRingState.confirmCurrent()
-                keepBtn.text = quickRingState.confirmedPreset?.let { "Keep ${it.displayLabel}" } ?: "Keep"
-            }
+            onCyclePreset = {},
+            onConfirmPreset = {}
         ).apply {
             tag = TAG_QUICK_RING
             bindState(
@@ -1437,23 +1435,25 @@ open class OverlayPopupController(
                 marginEnd = dp(4)
             }
         }
-
-        // Sync QuickRing visual state right after both callbacks execute.
-        val originalOnCycle = quickRingView.onCyclePreset
+        activeQuickRingView = quickRingView
         quickRingView.onCyclePreset = {
-            originalOnCycle()
-            quickRingView.bindState(
-                preset = quickRingState.selectedPreset,
-                confirmed = quickRingState.isCurrentSelectionConfirmed
-            )
+            if (!actionCommitted && currentMediaId == entity.mediaStoreId) {
+                quickRingState = quickRingState.cycleNext()
+                quickRingView.bindState(
+                    preset = quickRingState.selectedPreset,
+                    confirmed = quickRingState.isCurrentSelectionConfirmed
+                )
+            }
         }
-        val originalOnConfirm = quickRingView.onConfirmPreset
         quickRingView.onConfirmPreset = {
-            originalOnConfirm()
-            quickRingView.bindState(
-                preset = quickRingState.selectedPreset,
-                confirmed = quickRingState.isCurrentSelectionConfirmed
-            )
+            if (!actionCommitted && currentMediaId == entity.mediaStoreId) {
+                quickRingState = quickRingState.confirmCurrent()
+                keepBtn.text = quickRingState.confirmedPreset?.let { "Keep ${it.displayLabel}" } ?: "Keep"
+                quickRingView.bindState(
+                    preset = quickRingState.selectedPreset,
+                    confirmed = quickRingState.isCurrentSelectionConfirmed
+                )
+            }
         }
 
         val deleteBtn = createActionPill(
@@ -1720,6 +1720,7 @@ open class OverlayPopupController(
             }
 
             override fun onViewDetachedFromWindow(v: View) {
+                quickRingView.cancelForDismissOrSwitch()
                 activeTimer?.cancel()
                 activeTimer = null
                 if (!actionCommitted) {
@@ -1963,6 +1964,7 @@ private class QuickRingNativeView(
 
     private val holdTickRunnable = object : Runnable {
         override fun run() {
+            if (!isAttachedToWindow || confirmedDuringGesture || cancelledDuringGesture) return
             val outcome = gestureMachine.onAdvance(16L)
             holdProgress = gestureMachine.holdProgress
             if (outcome == QuickRingGestureStateMachine.Outcome.HOLD_CONFIRM) {
@@ -2173,7 +2175,8 @@ private class QuickRingNativeView(
         animateHoldProgressToIdle()
     }
 
-    override fun onDetachedFromWindow() {
+    fun cancelForDismissOrSwitch() {
+        cancelledDuringGesture = true
         ringHandler.removeCallbacks(holdTickRunnable)
         presetAnimator?.cancel()
         holdResetAnimator?.cancel()
@@ -2181,6 +2184,11 @@ private class QuickRingNativeView(
         bloomProgress = 0f
         gestureMachine.reset()
         holdProgress = 0f
+        invalidate()
+    }
+
+    override fun onDetachedFromWindow() {
+        cancelForDismissOrSwitch()
         super.onDetachedFromWindow()
     }
 

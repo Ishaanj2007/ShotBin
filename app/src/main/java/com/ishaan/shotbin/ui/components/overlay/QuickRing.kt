@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -161,6 +162,19 @@ fun QuickRing(
     }
     var holdJob by remember(itemKey) { mutableStateOf<Job?>(null) }
 
+    DisposableEffect(itemKey) {
+        onDispose {
+            holdJob?.cancel()
+            holdJob = null
+            bloomJob?.cancel()
+            bloomJob = null
+            gestureMachine.reset()
+            internalHoldProgress = 0f
+            isHolding = false
+            currentOnHoldStateChange(false)
+        }
+    }
+
     LaunchedEffect(itemKey) {
         holdJob?.cancel()
         holdJob = null
@@ -240,12 +254,15 @@ fun QuickRing(
                     var cancelledDuringGesture = false
 
                     val stepMs = 16L
+                    val gestureItemKey = itemKey
                     holdJob = scope.launch {
                         while (true) {
                             delay(stepMs)
+                            if (gestureItemKey != itemKey) break
                             val outcome = gestureMachine.onAdvance(stepMs)
                             internalHoldProgress = gestureMachine.holdProgress
                             if (outcome == QuickRingGestureStateMachine.Outcome.HOLD_CONFIRM) {
+                                if (gestureItemKey != itemKey || cancelledDuringGesture) break
                                 confirmedDuringGesture = true
                                 internalHoldProgress = 1f
                                 view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
