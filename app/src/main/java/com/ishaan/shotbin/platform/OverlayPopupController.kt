@@ -828,7 +828,8 @@ open class OverlayPopupController(
             OverlayLayoutStyle.BOTTOM_DOCK -> 10
             OverlayLayoutStyle.SPLIT_VIEW -> 24
             OverlayLayoutStyle.PREVIEW_FOCUS -> 36
-            OverlayLayoutStyle.MINIMAL -> 0
+            OverlayLayoutStyle.MINIMAL,
+            OverlayLayoutStyle.QUICK_RING -> 0
         }
         val thumbView = ImageView(context).apply {
             tag = TAG_PREVIEW_IMAGE
@@ -1573,6 +1574,13 @@ open class OverlayPopupController(
                     card.addView(progressTrack)
                     card.addView(timerPanel)
                     card.addView(customEditorPanel)
+                    card.addView(actionsRow)
+                }
+                OverlayLayoutStyle.QUICK_RING -> {
+                    // Dedicated Quick Ring native layout is implemented in Phase 3.
+                    card.addView(dragZone)
+                    card.addView(countdownRow)
+                    card.addView(progressTrack)
                     card.addView(actionsRow)
                 }
             }

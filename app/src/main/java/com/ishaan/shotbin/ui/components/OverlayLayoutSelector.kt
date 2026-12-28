@@ -1,6 +1,7 @@
 package com.ishaan.shotbin.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +31,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -43,7 +46,8 @@ import com.ishaan.shotbin.data.preferences.OverlayLayoutStyle
 import com.ishaan.shotbin.ui.theme.OverlayThemeConfig
 
 /**
- * Safe, preview-only selector for ShotBin's four screenshot overlay layout presets.
+ * Safe, preview-only selector for ShotBin's five screenshot overlay layout presets
+ * (the original four layouts plus the independent Quick Ring style).
  *
  * Previews are purely illustrative wireframes driven by the shared [OverlayThemeConfig]
  * and NEVER access user screenshots, trigger decision callbacks, start services, or modify
@@ -86,6 +90,20 @@ fun OverlayLayoutSelector(
                     modifier = Modifier.weight(1f)
                 )
             }
+        }
+        // Independent fifth style: Quick Ring
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            OverlayLayoutOptionCard(
+                style = OverlayLayoutStyle.QUICK_RING,
+                isSelected = selectedStyle == OverlayLayoutStyle.QUICK_RING,
+                themeConfig = themeConfig,
+                onClick = { onSelectStyle(OverlayLayoutStyle.QUICK_RING) },
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(modifier = Modifier.weight(1f))
         }
     }
 }
@@ -344,6 +362,45 @@ private fun OverlayLayoutWireframePreview(
                         Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(accent.copy(alpha = 0.7f)))
                         Box(Modifier.weight(1f).height(8.dp).clip(RoundedCornerShape(4.dp)).background(MaterialTheme.colorScheme.error.copy(alpha = 0.5f)))
                     }
+                }
+            }
+
+            OverlayLayoutStyle.QUICK_RING -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth(0.9f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(cardColor)
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceEvenly
+                ) {
+                    Box(Modifier.weight(1f).height(10.dp).clip(CircleShape).background(accent.copy(alpha = 0.65f)))
+                    Spacer(Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier.size(30.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            drawArc(
+                                color = softAccent,
+                                startAngle = 0f,
+                                sweepAngle = 360f,
+                                useCenter = false,
+                                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                            )
+                            drawArc(
+                                color = accent,
+                                startAngle = -90f,
+                                sweepAngle = 240f,
+                                useCenter = false,
+                                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                            )
+                        }
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(accent.copy(alpha = 0.55f)))
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Box(Modifier.weight(1f).height(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error.copy(alpha = 0.5f)))
                 }
             }
         }

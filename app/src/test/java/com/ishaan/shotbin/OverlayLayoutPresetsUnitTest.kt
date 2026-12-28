@@ -14,11 +14,11 @@ import org.junit.Test
 class OverlayLayoutPresetsUnitTest {
 
     @Test
-    fun `OverlayLayoutStyle exposes four distinct presets with unique stable ids`() {
+    fun `OverlayLayoutStyle exposes five distinct presets with Quick Ring as fifth style`() {
         val styles = OverlayLayoutStyle.entries
-        assertEquals(4, styles.size)
+        assertEquals(5, styles.size)
         assertEquals(
-            setOf("minimal", "split_view", "preview_focus", "bottom_dock"),
+            setOf("minimal", "split_view", "preview_focus", "bottom_dock", "quick_ring"),
             styles.map { it.id }.toSet()
         )
         assertEquals(OverlayLayoutStyle.PREVIEW_FOCUS, OverlayLayoutStyle.DEFAULT)
@@ -30,6 +30,8 @@ class OverlayLayoutPresetsUnitTest {
         assertEquals(OverlayLayoutStyle.SPLIT_VIEW, OverlayLayoutStyle.fromStoredValue("SPLIT_VIEW"))
         assertEquals(OverlayLayoutStyle.PREVIEW_FOCUS, OverlayLayoutStyle.fromStoredValue("Preview_Focus"))
         assertEquals(OverlayLayoutStyle.BOTTOM_DOCK, OverlayLayoutStyle.fromStoredValue("bottom_dock"))
+        assertEquals(OverlayLayoutStyle.QUICK_RING, OverlayLayoutStyle.fromStoredValue("quick_ring"))
+        assertEquals(OverlayLayoutStyle.QUICK_RING, OverlayLayoutStyle.fromStoredValue("QUICK_RING"))
 
         // Safe fallback for missing, blank, or unknown stored identifiers
         assertEquals(OverlayLayoutStyle.DEFAULT, OverlayLayoutStyle.fromStoredValue(null))
@@ -141,5 +143,6 @@ class OverlayLayoutPresetsUnitTest {
         assertEquals("Screenshot preview and actions side by side.", OverlayLayoutStyle.SPLIT_VIEW.description)
         assertEquals("Large screenshot preview with actions below.", OverlayLayoutStyle.PREVIEW_FOCUS.description)
         assertEquals("A compact floating panel near the bottom of the screen.", OverlayLayoutStyle.BOTTOM_DOCK.description)
+        assertEquals("Minimal circular ring timer. Tap to cycle, hold to confirm.", OverlayLayoutStyle.QUICK_RING.description)
     }
 }

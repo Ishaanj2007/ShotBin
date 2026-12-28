@@ -175,6 +175,13 @@ fun ForegroundDecisionPopupHost(
                         customMinutes = customMinutes,
                         callbacks = callbacks
                     )
+                    OverlayLayoutStyle.QUICK_RING -> PreviewFocusOverlayContent(
+                        content = content,
+                        progress = progress,
+                        showCustomEditor = showCustomEditor,
+                        customMinutes = customMinutes,
+                        callbacks = callbacks
+                    )
                 }
             }
         }

@@ -3,10 +3,11 @@ package com.ishaan.shotbin.data.preferences
 /**
  * Selectable visual presentation styles for ShotBin's screenshot decision overlay.
  *
- * All four styles share the exact same screenshot detection pipeline, decision queue,
- * active 3-timer preset combination, 5-second auto-Keep countdown, and action callbacks.
+ * The original four styles ([MINIMAL], [SPLIT_VIEW], [PREVIEW_FOCUS], [BOTTOM_DOCK]) share the
+ * active 3-timer preset combination and Custom timer editor. [QUICK_RING] is an independent fifth
+ * style with a minimal circular fixed-preset selector (tap to cycle, hold to confirm).
  *
- * [PREVIEW_FOCUS] is the default because it most closely matches ShotBin's existing
+ * [PREVIEW_FOCUS] remains the default because it most closely matches ShotBin's existing
  * vertical preview-above-actions overlay card.
  */
 enum class OverlayLayoutStyle(
@@ -33,6 +34,11 @@ enum class OverlayLayoutStyle(
         id = "bottom_dock",
         displayName = "Bottom Dock",
         description = "A compact floating panel near the bottom of the screen."
+    ),
+    QUICK_RING(
+        id = "quick_ring",
+        displayName = "Quick Ring",
+        description = "Minimal circular ring timer. Tap to cycle, hold to confirm."
     );
 
     companion object {
