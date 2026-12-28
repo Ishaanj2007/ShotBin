@@ -1,17 +1,29 @@
 package com.ishaan.shotbin.ui.components.overlay
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -28,14 +40,80 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ishaan.shotbin.data.preferences.QuickRingPreset
 import com.ishaan.shotbin.data.preferences.QuickRingPresets
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Pure gesture state machine for [QuickRing], testable without Android instrumentation.
+ *
+ * Rules:
+ * - Single tap (release before [holdThresholdMillis] without cancel): emits `TAP_CYCLE`.
+ * - Sustained hold reaching [holdThresholdMillis]: emits `HOLD_CONFIRM` exactly once.
+ * - Release after confirmation: emits `NONE` (never triggers a trailing tap).
+ * - Cancel (drag out, pointer cancel, item change): emits `NONE`.
+ */
+class QuickRingGestureStateMachine(
+    private val holdThresholdMillis: Long = QuickRingPresets.HOLD_CONFIRM_DURATION_MILLIS
+) {
+    enum class Outcome { NONE, TAP_CYCLE, HOLD_CONFIRM }
+
+    private var active: Boolean = false
+    private var cancelled: Boolean = false
+    private var confirmed: Boolean = false
+    private var elapsedMillis: Long = 0L
+
+    val holdProgress: Float
+        get() = if (!active || cancelled) 0f else (elapsedMillis.toFloat() / holdThresholdMillis.toFloat()).coerceIn(0f, 1f)
+
+    fun onPointerDown() {
+        active = true
+        cancelled = false
+        confirmed = false
+        elapsedMillis = 0L
+    }
+
+    fun onAdvance(deltaMillis: Long): Outcome {
+        if (!active || cancelled || confirmed) return Outcome.NONE
+        elapsedMillis = (elapsedMillis + deltaMillis.coerceAtLeast(0L)).coerceAtMost(holdThresholdMillis)
+        return if (elapsedMillis >= holdThresholdMillis) {
+            confirmed = true
+            Outcome.HOLD_CONFIRM
+        } else {
+            Outcome.NONE
+        }
+    }
+
+    fun onPointerUp(): Outcome {
+        if (!active) return Outcome.NONE
+        val outcome = when {
+            cancelled || confirmed -> Outcome.NONE
+            else -> Outcome.TAP_CYCLE
+        }
+        reset()
+        return outcome
+    }
+
+    fun onCancel() {
+        cancelled = true
+        reset()
+    }
+
+    fun reset() {
+        active = false
+        cancelled = false
+        confirmed = false
+        elapsedMillis = 0L
+    }
+}
 
 /**
  * Compact, Play/Pause-sized circular expiry selector for ShotBin overlays.
  *
- * Displays only:
- * - A minimal circular ring track & selected-preset arc.
- * - The active preset label centered inside (`1h`, `6h`, `12h`, `24h`).
- * - A circular hold-confirmation progress indicator when held.
+ * Interaction model:
+ * - **Tap**: Cycles to the next fixed preset (`1h → 6h → 12h → 24h → 1h`).
+ * - **Hold (~1s)**: Progresses smoothly around the ring and confirms the selected preset once.
+ * - **Early release / drag outside / cancel**: Resets cleanly without confirming or firing a tap.
  *
  * Uses existing Material 3 theme tokens only — zero hardcoded Light/Dark colors.
  */
@@ -46,11 +124,38 @@ fun QuickRing(
     onCyclePreset: () -> Unit,
     onConfirmPreset: () -> Unit,
     modifier: Modifier = Modifier,
+    itemKey: Any = Unit,
     ringSize: Dp = 46.dp,
     touchTargetSize: Dp = 48.dp,
     strokeWidth: Dp = 3.dp,
-    holdProgress: Float = 0f
+    holdDurationMillis: Long = QuickRingPresets.HOLD_CONFIRM_DURATION_MILLIS,
+    externalHoldProgress: Float? = null,
+    onHoldStateChange: (Boolean) -> Unit = {}
 ) {
+    val currentOnCycle by rememberUpdatedState(onCyclePreset)
+    val currentOnConfirm by rememberUpdatedState(onConfirmPreset)
+    val currentOnHoldStateChange by rememberUpdatedState(onHoldStateChange)
+
+    val scope = rememberCoroutineScope()
+    var internalHoldProgress by remember(itemKey) { mutableFloatStateOf(0f) }
+    var isHolding by remember(itemKey) { mutableStateOf(false) }
+
+    // Cancel any active hold when the queue item changes
+    val gestureMachine = remember(itemKey, holdDurationMillis) {
+        QuickRingGestureStateMachine(holdDurationMillis)
+    }
+    var holdJob by remember(itemKey) { mutableStateOf<Job?>(null) }
+
+    LaunchedEffect(itemKey) {
+        holdJob?.cancel()
+        holdJob = null
+        gestureMachine.reset()
+        internalHoldProgress = 0f
+        isHolding = false
+        currentOnHoldStateChange(false)
+    }
+
+    val effectiveHoldProgress = externalHoldProgress ?: internalHoldProgress
     val totalPresets = QuickRingPresets.availablePresets().size.coerceAtLeast(1)
     val presetFraction = (QuickRingPresets.indexOf(selectedPreset) + 1).toFloat() / totalPresets.toFloat()
 
@@ -77,15 +182,90 @@ fun QuickRing(
                     "Selected ${selectedPreset.displayLabel}. Tap to cycle, hold to confirm."
                 }
                 onClick(label = "Next expiry preset") {
-                    onCyclePreset()
+                    currentOnCycle()
                     true
                 }
                 customActions = listOf(
                     CustomAccessibilityAction(label = "Confirm ${selectedPreset.displayLabel}") {
-                        onConfirmPreset()
+                        currentOnConfirm()
                         true
                     }
                 )
+            }
+            .pointerInput(itemKey, holdDurationMillis) {
+                val slopPx = viewConfiguration.touchSlop
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    val startPos = down.position
+
+                    holdJob?.cancel()
+                    gestureMachine.onPointerDown()
+                    isHolding = true
+                    currentOnHoldStateChange(true)
+                    internalHoldProgress = 0f
+
+                    var confirmedDuringGesture = false
+                    var cancelledDuringGesture = false
+
+                    val stepMs = 16L
+                    holdJob = scope.launch {
+                        while (true) {
+                            delay(stepMs)
+                            val outcome = gestureMachine.onAdvance(stepMs)
+                            internalHoldProgress = gestureMachine.holdProgress
+                            if (outcome == QuickRingGestureStateMachine.Outcome.HOLD_CONFIRM) {
+                                confirmedDuringGesture = true
+                                internalHoldProgress = 1f
+                                currentOnConfirm()
+                                break
+                            }
+                        }
+                    }
+
+                    // Track until release, cancellation, second pointer, or drag outside slop
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Main)
+                            if (event.changes.size > 1) {
+                                cancelledDuringGesture = true
+                                gestureMachine.onCancel()
+                                break
+                            }
+                            val change = event.changes.firstOrNull { it.id == down.id }
+                            if (change == null) {
+                                cancelledDuringGesture = true
+                                gestureMachine.onCancel()
+                                break
+                            }
+                            if (!change.pressed) {
+                                change.consume()
+                                break
+                            }
+                            val distance = (change.position - startPos).getDistance()
+                            if (distance > slopPx * 2.5f) {
+                                cancelledDuringGesture = true
+                                gestureMachine.onCancel()
+                                break
+                            }
+                            change.consume()
+                        }
+                    } finally {
+                        holdJob?.cancel()
+                        holdJob = null
+                        isHolding = false
+                        currentOnHoldStateChange(false)
+                        if (!cancelledDuringGesture) {
+                            val outcome = gestureMachine.onPointerUp()
+                            if (outcome == QuickRingGestureStateMachine.Outcome.TAP_CYCLE && !confirmedDuringGesture) {
+                                currentOnCycle()
+                            }
+                        } else {
+                            gestureMachine.onCancel()
+                        }
+                        internalHoldProgress = 0f
+                    }
+                }
             }
     ) {
         Canvas(modifier = Modifier.size(ringSize)) {
@@ -94,7 +274,6 @@ fun QuickRing(
             val arcSize = Size(size.width - strokePx, size.height - strokePx)
             val topLeft = Offset(inset, inset)
 
-            // Soft fill when the currently displayed duration has been confirmed
             if (isConfirmed) {
                 drawCircle(
                     color = confirmedFill,
@@ -102,7 +281,6 @@ fun QuickRing(
                 )
             }
 
-            // Minimal base track
             drawArc(
                 color = trackColor,
                 startAngle = 0f,
@@ -113,7 +291,6 @@ fun QuickRing(
                 style = Stroke(width = strokePx, cap = StrokeCap.Round)
             )
 
-            // Subtle segment representing the selected preset (1/4 .. 4/4)
             drawArc(
                 color = accentColor.copy(alpha = if (isConfirmed) 1f else 0.72f),
                 startAngle = -90f,
@@ -124,8 +301,7 @@ fun QuickRing(
                 style = Stroke(width = strokePx, cap = StrokeCap.Round)
             )
 
-            // Active hold confirmation progress ring
-            val clampedHold = holdProgress.coerceIn(0f, 1f)
+            val clampedHold = effectiveHoldProgress.coerceIn(0f, 1f)
             if (clampedHold > 0.01f) {
                 drawArc(
                     color = accentColor,
