@@ -9,6 +9,7 @@ import com.ishaan.shotbin.data.local.DeletionState
 import com.ishaan.shotbin.data.local.LifecycleState
 import com.ishaan.shotbin.data.local.ScreenshotDao
 import com.ishaan.shotbin.data.local.ScreenshotEntity
+import com.ishaan.shotbin.data.preferences.PopupTimeoutBehaviour
 import com.ishaan.shotbin.data.preferences.TimerPresets
 import kotlinx.coroutines.flow.Flow
 
@@ -220,8 +221,21 @@ class ScreenshotLifecycleEngine(
         }
     }
 
-    suspend fun onPopupTimeout(mediaStoreId: Long): ScreenshotEntity? =
-        markKept(mediaStoreId, clearNotification = false)
+    suspend fun onPopupTimeout(
+        mediaStoreId: Long,
+        timeoutBehaviour: PopupTimeoutBehaviour = PopupTimeoutBehaviour.KEEP,
+        defaultTimerMillis: Long = TimerPresets.TWENTY_FOUR_HOURS_MILLIS
+    ): ScreenshotEntity? = when (timeoutBehaviour) {
+        PopupTimeoutBehaviour.KEEP -> markKept(mediaStoreId, clearNotification = false)
+        PopupTimeoutBehaviour.APPLY_DEFAULT_TIMER -> {
+            val safeDuration = defaultTimerMillis.coerceAtLeast(TimerPresets.MIN_DURATION_MILLIS)
+            assignTimer(
+                mediaStoreId = mediaStoreId,
+                durationMillis = safeDuration,
+                isCustomOverride = false
+            )
+        }
+    }
 
     suspend fun onPopupDismissed(mediaStoreId: Long): ScreenshotEntity? =
         markKept(mediaStoreId, clearNotification = false)

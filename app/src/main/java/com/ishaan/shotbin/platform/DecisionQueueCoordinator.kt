@@ -5,6 +5,7 @@ import com.ishaan.shotbin.data.local.DecisionQueueState
 import com.ishaan.shotbin.data.local.LifecycleState
 import com.ishaan.shotbin.data.local.ScreenshotDao
 import com.ishaan.shotbin.data.local.ScreenshotEntity
+import com.ishaan.shotbin.data.preferences.PopupTimeoutBehaviour
 import com.ishaan.shotbin.data.preferences.PreferencesRepository
 import com.ishaan.shotbin.data.preferences.TimerPresets
 import com.ishaan.shotbin.domain.ScreenshotLifecycleEngine
@@ -731,18 +732,43 @@ class DecisionQueueCoordinator(
         override fun onPopupTimeout(mediaStoreId: Long) {
             if (isPreview || !claimDecisionOnce(mediaStoreId)) return
             clearFromInAppRecovery(mediaStoreId)
-            diagnostics.record(
-                type = DetectionEventType.POPUP_TIMER_COMPLETED,
-                detail = "5s auto-Keep countdown completed for id=$mediaStoreId",
-                correlationId = getCorrelationId(mediaStoreId)
-            )
-            releaseActivePopup(mediaStoreId, reason = "timeout_keep", resolved = true)
+            val corrId = getCorrelationId(mediaStoreId)
             clearCorrelationId(mediaStoreId)
             scope.launch {
-                val kept = lifecycleEngine.onPopupTimeout(mediaStoreId)
+                val prefs = runCatching { preferencesRepository.preferencesFlow.first() }.getOrNull()
+                val behaviour = prefs?.popupTimeoutBehaviour ?: PopupTimeoutBehaviour.KEEP
+                val resolvedDefaultTimer = prefs?.defaultTimerMillis
+                    ?.takeIf { it >= TimerPresets.MIN_DURATION_MILLIS }
+                    ?: defaultTimerMillis.takeIf { it >= TimerPresets.MIN_DURATION_MILLIS }
+                    ?: TimerPresets.TWENTY_FOUR_HOURS_MILLIS
+
+                val releaseReason = when (behaviour) {
+                    PopupTimeoutBehaviour.KEEP -> "timeout_keep"
+                    PopupTimeoutBehaviour.APPLY_DEFAULT_TIMER -> "timeout_default_timer"
+                }
+                val diagDetail = when (behaviour) {
+                    PopupTimeoutBehaviour.KEEP ->
+                        "5s auto-Keep countdown completed for id=$mediaStoreId"
+                    PopupTimeoutBehaviour.APPLY_DEFAULT_TIMER ->
+                        "5s auto-Timer (${TimerPresets.formatDuration(resolvedDefaultTimer)}) countdown completed for id=$mediaStoreId"
+                }
+                diagnostics.record(
+                    type = DetectionEventType.POPUP_TIMER_COMPLETED,
+                    detail = diagDetail,
+                    correlationId = corrId
+                )
+                releaseActivePopup(mediaStoreId, reason = releaseReason, resolved = true)
+
+                val result = runCatching {
+                    lifecycleEngine.onPopupTimeout(
+                        mediaStoreId = mediaStoreId,
+                        timeoutBehaviour = behaviour,
+                        defaultTimerMillis = resolvedDefaultTimer
+                    )
+                }.getOrNull()
                 screenshotDao.markDecisionCompleted(mediaStoreId)
-                if (kept != null) {
-                    notificationManager.showDecisionNotification(kept, defaultTimerMillis)
+                if (result != null) {
+                    notificationManager.showDecisionNotification(result, resolvedDefaultTimer)
                 }
                 presentNextIfIdle()
             }
