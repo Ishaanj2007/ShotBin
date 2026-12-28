@@ -21,17 +21,26 @@ import com.ishaan.shotbin.ui.components.overlay.QuickRingGestureStateMachine
 import kotlin.math.roundToInt
 
 /**
- * Lightweight native Canvas implementation of ShotBin's circular Quick Ring control for the
- * background [android.view.WindowManager] overlay when `OverlayLayoutStyle.QUICK_RING` is active.
+ * Standalone floating circular Quick Ring overlay view for `OverlayLayoutStyle.QUICK_RING`.
  *
- * Reuses [QuickRingPresets] and [QuickRingGestureStateMachine] so tap-to-cycle and ~1s
- * hold-to-confirm behave identically to the Compose foreground popup.
+ * Renders ONLY a single compact circular ring (~54dp visual diameter inside a transparent 72dp
+ * touch/bloom box) displaying the currently selected duration (e.g. `24h`). No card, buttons,
+ * headers, close icon, preview thumbnail, or countdown bar.
+ *
+ * Interactions:
+ * - **Tap**: cycles through the four fixed presets (`1h`, `6h`, `12h`, `24h`).
+ * - **Hold (~1s)**: fills the border progress arc and confirms once with a subtle expanding bloom
+ *   and a single `HapticFeedbackConstants.CONFIRM` haptic.
+ * - **Drag**: moves the floating circle freely and persists its last position when released.
  */
 internal class QuickRingNativeView(
     context: Context,
     palette: OverlayPopupPalette,
     var onCyclePreset: () -> Unit,
-    var onConfirmPreset: () -> Unit
+    var onConfirmPreset: () -> Unit,
+    var onDragStart: () -> Unit = {},
+    var onDragBy: (dx: Float, dy: Float) -> Unit = { _, _ -> },
+    var onDragEnd: () -> Unit = {}
 ) : View(context) {
 
     private val density = context.resources.displayMetrics.density
@@ -49,18 +58,27 @@ internal class QuickRingNativeView(
     private var holdResetAnimator: ValueAnimator? = null
     private var bloomAnimator: ValueAnimator? = null
 
-    private var trackColor: Int = withAlpha(palette.cardStroke, 180)
+    private var discColor: Int = palette.cardSurface
+    private var discStrokeColor: Int = withAlpha(palette.cardStroke, 190)
+    private var trackColor: Int = withAlpha(palette.cardStroke, 140)
     private var accentColor: Int = palette.progressFill
-    private var confirmedFillColor: Int = withAlpha(palette.badgeBg, 155)
+    private var confirmedFillColor: Int = withAlpha(palette.badgeBg, 195)
     private var normalTextColor: Int = palette.titleText
     private var confirmedTextColor: Int = palette.badgeIcon
 
-    private val strokePx = 3f * density
+    private val strokePx = 3.25f * density
     private val holdStrokePx = 4.5f * density
-    private val ringDiameterPx = 46f * density
+    private val ringDiameterPx = 54f * density
     private val arcRect = RectF()
     private val smoothInterpolator = DecelerateInterpolator(1.5f)
 
+    private val discPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+    private val discStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+    }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
     }
@@ -87,19 +105,20 @@ internal class QuickRingNativeView(
         typeface = Typeface.DEFAULT_BOLD
         textSize = TypedValue.applyDimension(
             TypedValue.COMPLEX_UNIT_SP,
-            12f,
+            13f,
             context.resources.displayMetrics
         )
     }
 
-    private var downX = 0f
-    private var downY = 0f
+    private var downRawX = 0f
+    private var downRawY = 0f
+    private var isDragging = false
     private var confirmedDuringGesture = false
     private var cancelledDuringGesture = false
 
     private val holdTickRunnable = object : Runnable {
         override fun run() {
-            if (!isAttachedToWindow || confirmedDuringGesture || cancelledDuringGesture) return
+            if (!isAttachedToWindow || isDragging || confirmedDuringGesture || cancelledDuringGesture) return
             val outcome = gestureMachine.onAdvance(16L)
             holdProgress = gestureMachine.holdProgress
             if (outcome == QuickRingGestureStateMachine.Outcome.HOLD_CONFIRM) {
@@ -148,9 +167,11 @@ internal class QuickRingNativeView(
     }
 
     fun updateTheme(palette: OverlayPopupPalette) {
-        trackColor = withAlpha(palette.cardStroke, 180)
+        discColor = palette.cardSurface
+        discStrokeColor = withAlpha(palette.cardStroke, 190)
+        trackColor = withAlpha(palette.cardStroke, 140)
         accentColor = palette.progressFill
-        confirmedFillColor = withAlpha(palette.badgeBg, 155)
+        confirmedFillColor = withAlpha(palette.badgeBg, 195)
         normalTextColor = palette.titleText
         confirmedTextColor = palette.badgeIcon
         invalidate()
@@ -158,6 +179,7 @@ internal class QuickRingNativeView(
 
     fun cancelForDismissOrSwitch() {
         cancelledDuringGesture = true
+        isDragging = false
         ringHandler.removeCallbacks(holdTickRunnable)
         presetAnimator?.cancel()
         holdResetAnimator?.cancel()
@@ -207,14 +229,14 @@ internal class QuickRingNativeView(
 
     private fun updateContentDescription() {
         contentDescription = if (isConfirmed) {
-            "Expiry timer ${currentPreset.displayLabel}, confirmed"
+            "Quick Ring ${currentPreset.displayLabel}, confirmed. Drag to move."
         } else {
-            "Expiry timer ${currentPreset.displayLabel}. Tap to cycle, hold to confirm."
+            "Quick Ring ${currentPreset.displayLabel}. Tap to cycle, hold to confirm, drag to move."
         }
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        val target = (48f * density).roundToInt()
+        val target = (72f * density).roundToInt()
         setMeasuredDimension(
             resolveSize(target, widthMeasureSpec),
             resolveSize(target, heightMeasureSpec)
@@ -226,34 +248,46 @@ internal class QuickRingNativeView(
         val cx = width / 2f
         val cy = height / 2f
         val effectiveSize = minOf(ringDiameterPx, minOf(width, height).toFloat())
-        val radius = (effectiveSize - strokePx) / 2f
-        arcRect.set(cx - radius, cy - radius, cx + radius, cy + radius)
+        val discRadius = effectiveSize / 2f
+        val arcRadius = (effectiveSize - strokePx) / 2f
+        arcRect.set(cx - arcRadius, cy - arcRadius, cx + arcRadius, cy + arcRadius)
+
+        // Subtle confirmation bloom expanding outward inside the transparent padding
+        if (bloomProgress > 0.005f) {
+            val extraRadius = 8f * density * bloomProgress
+            val bloomAlpha = ((1f - bloomProgress) * 0.45f * 255f).roundToInt().coerceIn(0, 255)
+            bloomPaint.color = withAlpha(accentColor, bloomAlpha)
+            bloomPaint.strokeWidth = (2.2f * (1f - bloomProgress * 0.45f)) * density
+            canvas.drawCircle(cx, cy, discRadius + extraRadius, bloomPaint)
+        }
+
+        // Solid circular backdrop so the ring reads cleanly over any app or wallpaper
+        discPaint.color = discColor
+        canvas.drawCircle(cx, cy, discRadius, discPaint)
+        discStrokePaint.color = discStrokeColor
+        canvas.drawCircle(cx, cy, discRadius, discStrokePaint)
 
         if (isConfirmed) {
             fillPaint.color = confirmedFillColor
             canvas.drawCircle(cx, cy, (effectiveSize - strokePx * 1.4f) / 2f, fillPaint)
         }
 
+        // Base track
         trackPaint.color = trackColor
         canvas.drawArc(arcRect, 0f, 360f, false, trackPaint)
 
-        arcPaint.color = if (isConfirmed) accentColor else withAlpha(accentColor, 184)
+        // Preset fraction border arc
+        arcPaint.color = if (isConfirmed) accentColor else withAlpha(accentColor, 190)
         canvas.drawArc(arcRect, -90f, 360f * animatedPresetFraction, false, arcPaint)
 
+        // Hold confirmation progress border arc
         val clampedHold = holdProgress.coerceIn(0f, 1f)
         if (clampedHold > 0.01f) {
             holdPaint.color = accentColor
             canvas.drawArc(arcRect, -90f, 360f * clampedHold, false, holdPaint)
         }
 
-        if (bloomProgress > 0.005f) {
-            val extraRadius = 7f * density * bloomProgress
-            val bloomAlpha = ((1f - bloomProgress) * 0.42f * 255f).roundToInt().coerceIn(0, 255)
-            bloomPaint.color = withAlpha(accentColor, bloomAlpha)
-            bloomPaint.strokeWidth = (2f * (1f - bloomProgress * 0.5f)) * density
-            canvas.drawCircle(cx, cy, radius + extraRadius, bloomPaint)
-        }
-
+        // Selected duration label centered in the circle
         textPaint.color = if (isConfirmed) confirmedTextColor else normalTextColor
         val fm = textPaint.fontMetrics
         val baseline = cy - (fm.ascent + fm.descent) / 2f
@@ -266,8 +300,9 @@ internal class QuickRingNativeView(
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 holdResetAnimator?.cancel()
-                downX = event.x
-                downY = event.y
+                downRawX = event.rawX
+                downRawY = event.rawY
+                isDragging = false
                 confirmedDuringGesture = false
                 cancelledDuringGesture = false
                 holdProgress = 0f
@@ -282,16 +317,26 @@ internal class QuickRingNativeView(
                     cancelActiveGesture()
                     return true
                 }
-                val dx = event.x - downX
-                val dy = event.y - downY
-                if ((dx * dx + dy * dy) > (touchSlop * 2.5f) * (touchSlop * 2.5f)) {
-                    cancelActiveGesture()
+                val dx = event.rawX - downRawX
+                val dy = event.rawY - downRawY
+                if (!isDragging && !confirmedDuringGesture && (dx * dx + dy * dy) > (touchSlop * touchSlop)) {
+                    isDragging = true
+                    ringHandler.removeCallbacks(holdTickRunnable)
+                    gestureMachine.onCancel()
+                    animateHoldProgressToIdle()
+                    onDragStart()
+                }
+                if (isDragging) {
+                    onDragBy(dx, dy)
                 }
                 return true
             }
             MotionEvent.ACTION_UP -> {
                 ringHandler.removeCallbacks(holdTickRunnable)
-                if (!cancelledDuringGesture) {
+                if (isDragging) {
+                    isDragging = false
+                    onDragEnd()
+                } else if (!cancelledDuringGesture) {
                     val outcome = gestureMachine.onPointerUp()
                     if (outcome == QuickRingGestureStateMachine.Outcome.TAP_CYCLE && !confirmedDuringGesture) {
                         onCyclePreset()
@@ -304,6 +349,10 @@ internal class QuickRingNativeView(
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
+                if (isDragging) {
+                    isDragging = false
+                    onDragEnd()
+                }
                 cancelActiveGesture()
                 return true
             }

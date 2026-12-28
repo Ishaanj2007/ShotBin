@@ -345,6 +345,40 @@ open class OverlayPopupController(
         metrics: PopupScreenMetrics,
         options: OverlayPopupDisplayOptions
     ): WindowManager.LayoutParams {
+        if (options.layoutStyle == OverlayLayoutStyle.QUICK_RING) {
+            val sizePx = dp(72)
+            val placement = OverlayPopupBounds.computePlacement(
+                metrics = metrics,
+                cardHeightPx = sizePx,
+                savedCenterXFraction = options.savedCenterXFraction,
+                savedCenterYFraction = options.savedCenterYFraction
+            )
+            val (clampedX, clampedY) = OverlayPopupBounds.clampPosition(
+                metrics = metrics,
+                rawX = if (options.savedCenterXFraction != null) {
+                    (metrics.usableLeftPx + (metrics.usableWidthPx - sizePx) * options.savedCenterXFraction).roundToInt()
+                } else {
+                    metrics.usableLeftPx + (metrics.usableWidthPx - sizePx) / 2
+                },
+                rawY = placement.y,
+                cardWidthPx = sizePx,
+                cardHeightPx = sizePx
+            )
+            return WindowManager.LayoutParams(
+                sizePx,
+                sizePx,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                x = clampedX
+                y = clampedY
+                softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_UNCHANGED
+            }
+        }
         val placement = if (options.layoutStyle == OverlayLayoutStyle.BOTTOM_DOCK) {
             OverlayPopupBounds.computeBottomDockPlacement(metrics = metrics)
         } else {
@@ -474,13 +508,22 @@ open class OverlayPopupController(
                 density = context.resources.displayMetrics.density
             )
             val params = createLayoutParams(metrics, options)
-            val popupView = buildPopupView(
-                entity = entity,
-                palette = palette,
-                options = options,
-                params = params,
-                callbacks = callbacks
-            )
+            val popupView = if (options.layoutStyle == OverlayLayoutStyle.QUICK_RING) {
+                buildQuickRingOnlyView(
+                    entity = entity,
+                    palette = palette,
+                    params = params,
+                    callbacks = callbacks
+                )
+            } else {
+                buildPopupView(
+                    entity = entity,
+                    palette = palette,
+                    options = options,
+                    params = params,
+                    callbacks = callbacks
+                )
+            }
             createdView = popupView
 
             windowAttacher(windowManager, popupView, params)
@@ -548,13 +591,9 @@ open class OverlayPopupController(
             )
         }
 
-        var qrThemeUpdater: ((OverlayPopupPalette) -> Unit)? = null
-        var activeQuickRingView: QuickRingNativeView? = null
-
         fun commitAndDismiss(action: () -> Unit) {
             if (actionCommitted) return
             actionCommitted = true
-            activeQuickRingView?.cancelForDismissOrSwitch()
             activeTimer?.cancel()
             activeTimer = null
             animateOutAndRemove(rootContainer) {
@@ -1582,117 +1621,7 @@ open class OverlayPopupController(
                     card.addView(customEditorPanel)
                     card.addView(actionsRow)
                 }
-                OverlayLayoutStyle.QUICK_RING -> {
-                    // Independent fifth style: compact Keep / Quick Ring / Delete row only.
-                    // The four original presets above remain completely untouched.
-                    var quickRingState = QuickRingSelectionState.initial(entity.mediaStoreId)
-
-                    val qrActionsRow = LinearLayout(context).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = Gravity.CENTER_VERTICAL
-                        layoutParams = LinearLayout.LayoutParams(
-                            LinearLayout.LayoutParams.MATCH_PARENT,
-                            LinearLayout.LayoutParams.WRAP_CONTENT
-                        )
-                    }
-
-                    val qrKeepBtn = createActionPill(
-                        label = "Keep",
-                        bgColor = palette.keepBg,
-                        textColor = palette.keepText,
-                        strokeColor = null,
-                        weight = 1f,
-                        minHeightDp = 48,
-                        startMarginDp = 0,
-                        endMarginDp = 4,
-                        testTag = TAG_KEEP_BUTTON
-                    ) {
-                        val confirmed = quickRingState
-                            .takeIf { it.mediaStoreId == entity.mediaStoreId }
-                            ?.confirmedPreset
-                        commitAndDismiss {
-                            if (confirmed != null) {
-                                callbacks.onSelectTimer(
-                                    mediaStoreId = entity.mediaStoreId,
-                                    durationMillis = confirmed.durationMillis,
-                                    isCustomSelection = false
-                                )
-                            } else {
-                                callbacks.onKeep(entity.mediaStoreId)
-                            }
-                        }
-                    }
-
-                    val quickRingView = QuickRingNativeView(
-                        context = context,
-                        palette = palette,
-                        onCyclePreset = {},
-                        onConfirmPreset = {}
-                    ).apply {
-                        tag = TAG_QUICK_RING
-                        bindState(
-                            preset = quickRingState.selectedPreset,
-                            confirmed = quickRingState.isCurrentSelectionConfirmed
-                        )
-                        layoutParams = LinearLayout.LayoutParams(dp(48), dp(48)).apply {
-                            marginStart = dp(4)
-                            marginEnd = dp(4)
-                        }
-                    }
-                    activeQuickRingView = quickRingView
-                    quickRingView.onCyclePreset = {
-                        if (!actionCommitted && currentMediaId == entity.mediaStoreId) {
-                            quickRingState = quickRingState.cycleNext()
-                            quickRingView.bindState(
-                                preset = quickRingState.selectedPreset,
-                                confirmed = quickRingState.isCurrentSelectionConfirmed
-                            )
-                        }
-                    }
-                    quickRingView.onConfirmPreset = {
-                        if (!actionCommitted && currentMediaId == entity.mediaStoreId) {
-                            quickRingState = quickRingState.confirmCurrent()
-                            qrKeepBtn.text = quickRingState.confirmedPreset
-                                ?.let { "Keep ${it.displayLabel}" }
-                                ?: "Keep"
-                            quickRingView.bindState(
-                                preset = quickRingState.selectedPreset,
-                                confirmed = quickRingState.isCurrentSelectionConfirmed
-                            )
-                        }
-                    }
-
-                    val qrDeleteBtn = createActionPill(
-                        label = "Delete",
-                        bgColor = palette.deleteBg,
-                        textColor = palette.deleteText,
-                        strokeColor = null,
-                        weight = 1f,
-                        minHeightDp = 48,
-                        startMarginDp = 4,
-                        endMarginDp = 0,
-                        testTag = TAG_DELETE_BUTTON
-                    ) {
-                        commitAndDismiss { callbacks.onDelete(entity.mediaStoreId) }
-                    }
-
-                    qrThemeUpdater = { p ->
-                        (qrKeepBtn.background as? GradientDrawable)?.setColor(p.keepBg)
-                        qrKeepBtn.setTextColor(p.keepText)
-                        quickRingView.updateTheme(p)
-                        (qrDeleteBtn.background as? GradientDrawable)?.setColor(p.deleteBg)
-                        qrDeleteBtn.setTextColor(p.deleteText)
-                    }
-
-                    qrActionsRow.addView(qrKeepBtn)
-                    qrActionsRow.addView(quickRingView)
-                    qrActionsRow.addView(qrDeleteBtn)
-
-                    card.addView(dragZone)
-                    card.addView(countdownRow)
-                    card.addView(progressTrack)
-                    card.addView(qrActionsRow)
-                }
+                OverlayLayoutStyle.QUICK_RING -> Unit // Handled by buildQuickRingOnlyView()
             }
         }
         if (layoutApplied.isFailure) {
@@ -1734,7 +1663,6 @@ open class OverlayPopupController(
             timerBtn.setTextColor(p.timerText)
             (deleteBtn.background as? GradientDrawable)?.setColor(p.deleteBg)
             deleteBtn.setTextColor(p.deleteText)
-            qrThemeUpdater?.invoke(p)
         }
 
         // Re-center accurately once actual height is measured and re-clamp on insets/rotation changes
@@ -1800,7 +1728,6 @@ open class OverlayPopupController(
             }
 
             override fun onViewDetachedFromWindow(v: View) {
-                activeQuickRingView?.cancelForDismissOrSwitch()
                 activeTimer?.cancel()
                 activeTimer = null
                 if (!actionCommitted) {
@@ -1809,6 +1736,167 @@ open class OverlayPopupController(
             }
         })
         return rootContainer
+    }
+
+    /**
+     * Builds the standalone floating circular Quick Ring overlay with ZERO surrounding card,
+     * header, preview, buttons, or visible countdown bar.
+     *
+     * Internally preserves the existing 5-second timeout: if the user held to confirm a duration,
+     * that duration is scheduled through [Callbacks.onSelectTimer]; otherwise [Callbacks.onPopupTimeout]
+     * executes the existing auto-Keep / configurable timeout path.
+     */
+    private fun buildQuickRingOnlyView(
+        entity: ScreenshotEntity,
+        palette: OverlayPopupPalette,
+        params: WindowManager.LayoutParams,
+        callbacks: Callbacks
+    ): View {
+        var quickRingState = QuickRingSelectionState.initial(entity.mediaStoreId)
+        var actionCommitted = false
+        var startParamX = params.x
+        var startParamY = params.y
+        val sizePx = dp(72)
+
+        lateinit var ringView: QuickRingNativeView
+
+        fun commitAndDismiss(action: () -> Unit) {
+            if (actionCommitted) return
+            actionCommitted = true
+            ringView.cancelForDismissOrSwitch()
+            activeTimer?.cancel()
+            activeTimer = null
+            animateOutAndRemove(ringView) {
+                action()
+            }
+        }
+
+        ringView = QuickRingNativeView(
+            context = context,
+            palette = palette,
+            onCyclePreset = {},
+            onConfirmPreset = {},
+            onDragStart = {
+                val activeParams = currentParams ?: params
+                startParamX = activeParams.x
+                startParamY = activeParams.y
+                ringView.animate().scaleX(1.06f).scaleY(1.06f).setDuration(90L).start()
+            },
+            onDragBy = { dx, dy ->
+                val activeParams = currentParams ?: params
+                val metrics = OverlayPopupBounds.readScreenMetrics(
+                    windowManager,
+                    context.resources.displayMetrics.density
+                )
+                val (clampedX, clampedY) = OverlayPopupBounds.clampPosition(
+                    metrics = metrics,
+                    rawX = startParamX + dx.roundToInt(),
+                    rawY = startParamY + dy.roundToInt(),
+                    cardWidthPx = sizePx,
+                    cardHeightPx = sizePx
+                )
+                activeParams.x = clampedX
+                activeParams.y = clampedY
+                runCatching { windowManager.updateViewLayout(ringView, activeParams) }
+            },
+            onDragEnd = {
+                ringView.animate().scaleX(1f).scaleY(1f).setDuration(140L).start()
+                val activeParams = currentParams ?: params
+                val metrics = OverlayPopupBounds.readScreenMetrics(
+                    windowManager,
+                    context.resources.displayMetrics.density
+                )
+                val (clampedX, clampedY) = OverlayPopupBounds.clampPosition(
+                    metrics = metrics,
+                    rawX = activeParams.x,
+                    rawY = activeParams.y,
+                    cardWidthPx = sizePx,
+                    cardHeightPx = sizePx
+                )
+                activeParams.x = clampedX
+                activeParams.y = clampedY
+                runCatching { windowManager.updateViewLayout(ringView, activeParams) }
+
+                val (xFrac, yFrac) = OverlayPopupBounds.toNormalizedFractions(
+                    metrics = metrics,
+                    x = clampedX,
+                    y = clampedY,
+                    cardWidthPx = sizePx,
+                    cardHeightPx = sizePx
+                )
+                callbacks.onPositionSaved(xFrac, yFrac)
+            }
+        ).apply {
+            tag = TAG_QUICK_RING
+            bindState(
+                preset = quickRingState.selectedPreset,
+                confirmed = quickRingState.isCurrentSelectionConfirmed
+            )
+        }
+
+        ringView.onCyclePreset = {
+            if (!actionCommitted && currentMediaId == entity.mediaStoreId) {
+                quickRingState = quickRingState.cycleNext()
+                ringView.bindState(
+                    preset = quickRingState.selectedPreset,
+                    confirmed = quickRingState.isCurrentSelectionConfirmed
+                )
+            }
+        }
+        ringView.onConfirmPreset = {
+            if (!actionCommitted && currentMediaId == entity.mediaStoreId) {
+                quickRingState = quickRingState.confirmCurrent()
+                ringView.bindState(
+                    preset = quickRingState.selectedPreset,
+                    confirmed = quickRingState.isCurrentSelectionConfirmed
+                )
+            }
+        }
+
+        liveThemeApplier = { p ->
+            ringView.updateTheme(p)
+        }
+
+        ringView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(v: View) {
+                if (!actionCommitted && activeTimer == null) {
+                    activeTimer = object : CountDownTimer(
+                        ScreenshotLifecycleEngine.POPUP_AUTO_KEEP_TIMEOUT_MILLIS,
+                        250L
+                    ) {
+                        override fun onTick(millisUntilFinished: Long) = Unit
+                        override fun onFinish() {
+                            val confirmed = quickRingState
+                                .takeIf { it.mediaStoreId == entity.mediaStoreId }
+                                ?.confirmedPreset
+                            commitAndDismiss {
+                                if (confirmed != null) {
+                                    callbacks.onSelectTimer(
+                                        mediaStoreId = entity.mediaStoreId,
+                                        durationMillis = confirmed.durationMillis,
+                                        isCustomSelection = false
+                                    )
+                                } else {
+                                    callbacks.onPopupTimeout(entity.mediaStoreId)
+                                }
+                            }
+                        }
+                    }.start()
+                    callbacks.onTimerStarted(entity.mediaStoreId)
+                }
+            }
+
+            override fun onViewDetachedFromWindow(v: View) {
+                ringView.cancelForDismissOrSwitch()
+                activeTimer?.cancel()
+                activeTimer = null
+                if (!actionCommitted) {
+                    callbacks.onHostRemovedWithoutDecision(entity.mediaStoreId)
+                }
+            }
+        })
+
+        return ringView
     }
 
     private fun createActionPill(

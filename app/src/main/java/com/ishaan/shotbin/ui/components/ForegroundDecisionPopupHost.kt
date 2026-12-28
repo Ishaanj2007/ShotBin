@@ -87,7 +87,18 @@ fun ForegroundDecisionPopupHost(
             remainingMs = (remainingMs - stepMs).coerceAtLeast(0L)
             progress = remainingMs.toFloat() / totalMs.toFloat()
         }
-        onTimeout(state.entity.mediaStoreId)
+        val confirmed = if (activeStyle == OverlayLayoutStyle.QUICK_RING) {
+            quickRingState
+                .takeIf { it.mediaStoreId == state.entity.mediaStoreId }
+                ?.confirmedPreset
+        } else {
+            null
+        }
+        if (confirmed != null) {
+            onSelectTimer(state.entity.mediaStoreId, confirmed.durationMillis)
+        } else {
+            onTimeout(state.entity.mediaStoreId)
+        }
     }
 
     val content = remember(state.entity, state.timerChoicesMillis, state.defaultTimerMillis, state.selectedPresetName, state.queuePosition, state.queueTotal, state.timeoutBehaviour, activeStyle) {
@@ -123,78 +134,26 @@ fun ForegroundDecisionPopupHost(
     }
 
     val renderPopupBody: @Composable () -> Unit = {
-        val isBottomDock = activeStyle == OverlayLayoutStyle.BOTTOM_DOCK
-        val maxCardWidth = if (activeStyle == OverlayLayoutStyle.SPLIT_VIEW) 396.dp else 360.dp
-        val cardColor = themeConfig?.let { Color(it.cardSurface) }
-            ?: MaterialTheme.colorScheme.surfaceContainerHigh
-
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .then(if (isBottomDock) Modifier.navigationBarsPadding() else Modifier)
-                .padding(16.dp),
-            contentAlignment = if (isBottomDock) Alignment.BottomCenter else Alignment.Center
-        ) {
-            Surface(
-                modifier = Modifier
-                    .widthIn(max = maxCardWidth)
-                    .fillMaxWidth()
-                    .onGloballyPositioned { coords ->
-                        if (coords.size.width > 0 && coords.size.height > 0 && !isVisible) {
-                            isVisible = true
-                        }
-                    }
-                    .testTag("foreground_decision_popup"),
-                shape = ShotBinTokens.HeroShape,
-                color = cardColor,
-                tonalElevation = if (themeConfig?.effectiveIsDark == false) 3.dp else 8.dp,
-                shadowElevation = 10.dp,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+        if (activeStyle == OverlayLayoutStyle.QUICK_RING) {
+            // Standalone floating circle only — NO Surface card, header, buttons, or countdown bar.
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .padding(16.dp),
+                contentAlignment = Alignment.Center
             ) {
-                when (activeStyle) {
-                    OverlayLayoutStyle.MINIMAL -> MinimalOverlayContent(
-                        content = content,
-                        progress = progress,
-                        showCustomEditor = showCustomEditor,
-                        customMinutes = customMinutes,
-                        callbacks = callbacks
-                    )
-                    OverlayLayoutStyle.SPLIT_VIEW -> SplitViewOverlayContent(
-                        content = content,
-                        progress = progress,
-                        showCustomEditor = showCustomEditor,
-                        customMinutes = customMinutes,
-                        callbacks = callbacks
-                    )
-                    OverlayLayoutStyle.PREVIEW_FOCUS -> PreviewFocusOverlayContent(
-                        content = content,
-                        progress = progress,
-                        showCustomEditor = showCustomEditor,
-                        customMinutes = customMinutes,
-                        callbacks = callbacks
-                    )
-                    OverlayLayoutStyle.BOTTOM_DOCK -> BottomDockOverlayContent(
-                        content = content,
-                        progress = progress,
-                        showCustomEditor = showCustomEditor,
-                        customMinutes = customMinutes,
-                        callbacks = callbacks
-                    )
-                    OverlayLayoutStyle.QUICK_RING -> QuickRingOverlayContent(
-                        content = content,
-                        progress = progress,
-                        quickRingState = quickRingState,
-                        onKeep = {
-                            val confirmed = quickRingState
-                                .takeIf { it.mediaStoreId == state.entity.mediaStoreId }
-                                ?.confirmedPreset
-                            if (confirmed != null) {
-                                onSelectTimer(state.entity.mediaStoreId, confirmed.durationMillis)
-                            } else {
-                                onKeep(state.entity.mediaStoreId)
+                Box(
+                    modifier = Modifier
+                        .onGloballyPositioned { coords ->
+                            if (coords.size.width > 0 && coords.size.height > 0 && !isVisible) {
+                                isVisible = true
                             }
-                        },
-                        onDelete = { onDelete(state.entity.mediaStoreId) },
+                        }
+                        .testTag("foreground_decision_popup")
+                ) {
+                    QuickRingOverlayContent(
+                        itemKey = state.entity.mediaStoreId,
+                        quickRingState = quickRingState,
                         onQuickRingCycle = {
                             if (quickRingState.mediaStoreId == state.entity.mediaStoreId) {
                                 quickRingState = quickRingState.cycleNext()
@@ -204,9 +163,70 @@ fun ForegroundDecisionPopupHost(
                             if (quickRingState.mediaStoreId == state.entity.mediaStoreId) {
                                 quickRingState = quickRingState.confirmCurrent()
                             }
-                        },
-                        onDismiss = { onManualDismiss(state.entity.mediaStoreId) }
+                        }
                     )
+                }
+            }
+        } else {
+            val isBottomDock = activeStyle == OverlayLayoutStyle.BOTTOM_DOCK
+            val maxCardWidth = if (activeStyle == OverlayLayoutStyle.SPLIT_VIEW) 396.dp else 360.dp
+            val cardColor = themeConfig?.let { Color(it.cardSurface) }
+                ?: MaterialTheme.colorScheme.surfaceContainerHigh
+
+            Box(
+                modifier = modifier
+                    .fillMaxSize()
+                    .then(if (isBottomDock) Modifier.navigationBarsPadding() else Modifier)
+                    .padding(16.dp),
+                contentAlignment = if (isBottomDock) Alignment.BottomCenter else Alignment.Center
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .widthIn(max = maxCardWidth)
+                        .fillMaxWidth()
+                        .onGloballyPositioned { coords ->
+                            if (coords.size.width > 0 && coords.size.height > 0 && !isVisible) {
+                                isVisible = true
+                            }
+                        }
+                        .testTag("foreground_decision_popup"),
+                    shape = ShotBinTokens.HeroShape,
+                    color = cardColor,
+                    tonalElevation = if (themeConfig?.effectiveIsDark == false) 3.dp else 8.dp,
+                    shadowElevation = 10.dp,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+                ) {
+                    when (activeStyle) {
+                        OverlayLayoutStyle.MINIMAL -> MinimalOverlayContent(
+                            content = content,
+                            progress = progress,
+                            showCustomEditor = showCustomEditor,
+                            customMinutes = customMinutes,
+                            callbacks = callbacks
+                        )
+                        OverlayLayoutStyle.SPLIT_VIEW -> SplitViewOverlayContent(
+                            content = content,
+                            progress = progress,
+                            showCustomEditor = showCustomEditor,
+                            customMinutes = customMinutes,
+                            callbacks = callbacks
+                        )
+                        OverlayLayoutStyle.PREVIEW_FOCUS -> PreviewFocusOverlayContent(
+                            content = content,
+                            progress = progress,
+                            showCustomEditor = showCustomEditor,
+                            customMinutes = customMinutes,
+                            callbacks = callbacks
+                        )
+                        OverlayLayoutStyle.BOTTOM_DOCK -> BottomDockOverlayContent(
+                            content = content,
+                            progress = progress,
+                            showCustomEditor = showCustomEditor,
+                            customMinutes = customMinutes,
+                            callbacks = callbacks
+                        )
+                        OverlayLayoutStyle.QUICK_RING -> Unit // Handled standalone above
+                    }
                 }
             }
         }

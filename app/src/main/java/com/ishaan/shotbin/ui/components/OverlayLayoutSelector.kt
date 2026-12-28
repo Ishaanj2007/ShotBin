@@ -366,41 +366,39 @@ private fun OverlayLayoutWireframePreview(
             }
 
             OverlayLayoutStyle.QUICK_RING -> {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth(0.9f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(cardColor)
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceEvenly
+                // Standalone floating circle only — matches the actual Quick Ring overlay.
+                Box(
+                    modifier = Modifier.size(44.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(Modifier.weight(1f).height(10.dp).clip(CircleShape).background(accent.copy(alpha = 0.65f)))
-                    Spacer(Modifier.width(6.dp))
                     Box(
-                        modifier = Modifier.size(30.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            drawArc(
-                                color = softAccent,
-                                startAngle = 0f,
-                                sweepAngle = 360f,
-                                useCenter = false,
-                                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
-                            )
-                            drawArc(
-                                color = accent,
-                                startAngle = -90f,
-                                sweepAngle = 240f,
-                                useCenter = false,
-                                style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
-                            )
-                        }
-                        Box(Modifier.size(8.dp).clip(CircleShape).background(accent.copy(alpha = 0.55f)))
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(cardColor)
+                    )
+                    Canvas(modifier = Modifier.size(40.dp)) {
+                        drawArc(
+                            color = softAccent,
+                            startAngle = 0f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                        drawArc(
+                            color = accent,
+                            startAngle = -90f,
+                            sweepAngle = 260f,
+                            useCenter = false,
+                            style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                        )
                     }
-                    Spacer(Modifier.width(6.dp))
-                    Box(Modifier.weight(1f).height(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error.copy(alpha = 0.5f)))
+                    Box(
+                        modifier = Modifier
+                            .size(10.dp)
+                            .clip(CircleShape)
+                            .background(accent.copy(alpha = 0.65f))
+                    )
                 }
             }
         }
