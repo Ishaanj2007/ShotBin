@@ -27,9 +27,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.ishaan.shotbin.BuildConfig
 import com.ishaan.shotbin.data.preferences.OverlayLayoutStyle
+import com.ishaan.shotbin.data.preferences.QuickRingSelectionState
 import com.ishaan.shotbin.data.preferences.TimerPresets
 import com.ishaan.shotbin.platform.ForegroundPopupState
 import com.ishaan.shotbin.platform.OverlayPopupContent
+import com.ishaan.shotbin.ui.components.overlay.QuickRingOverlayContent
 import com.ishaan.shotbin.ui.theme.LocalShotBinColors
 import com.ishaan.shotbin.ui.theme.ShotBinShapes
 import com.ishaan.shotbin.ui.theme.ShotBinTypography
@@ -62,6 +64,9 @@ fun ForegroundDecisionPopupHost(
     var progress by remember(state.entity.mediaStoreId) { mutableFloatStateOf(1f) }
     var showCustomEditor by remember(state.entity.mediaStoreId) { mutableStateOf(false) }
     var customMinutes by remember(state.entity.mediaStoreId) { mutableIntStateOf(60) }
+    var quickRingState by remember(state.entity.mediaStoreId) {
+        mutableStateOf(QuickRingSelectionState.initial(state.entity.mediaStoreId))
+    }
 
     val themeConfig = state.themeConfig
     LaunchedEffect(activeStyle, themeConfig?.revision, themeConfig?.primary, themeConfig?.effectiveIsDark) {
@@ -175,12 +180,32 @@ fun ForegroundDecisionPopupHost(
                         customMinutes = customMinutes,
                         callbacks = callbacks
                     )
-                    OverlayLayoutStyle.QUICK_RING -> PreviewFocusOverlayContent(
+                    OverlayLayoutStyle.QUICK_RING -> QuickRingOverlayContent(
                         content = content,
                         progress = progress,
-                        showCustomEditor = showCustomEditor,
-                        customMinutes = customMinutes,
-                        callbacks = callbacks
+                        quickRingState = quickRingState,
+                        onKeep = {
+                            val confirmed = quickRingState
+                                .takeIf { it.mediaStoreId == state.entity.mediaStoreId }
+                                ?.confirmedPreset
+                            if (confirmed != null) {
+                                onSelectTimer(state.entity.mediaStoreId, confirmed.durationMillis)
+                            } else {
+                                onKeep(state.entity.mediaStoreId)
+                            }
+                        },
+                        onDelete = { onDelete(state.entity.mediaStoreId) },
+                        onQuickRingCycle = {
+                            if (quickRingState.mediaStoreId == state.entity.mediaStoreId) {
+                                quickRingState = quickRingState.cycleNext()
+                            }
+                        },
+                        onQuickRingConfirm = {
+                            if (quickRingState.mediaStoreId == state.entity.mediaStoreId) {
+                                quickRingState = quickRingState.confirmCurrent()
+                            }
+                        },
+                        onDismiss = { onManualDismiss(state.entity.mediaStoreId) }
                     )
                 }
             }
