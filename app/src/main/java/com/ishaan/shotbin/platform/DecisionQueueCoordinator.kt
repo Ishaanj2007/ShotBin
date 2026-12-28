@@ -394,7 +394,8 @@ class DecisionQueueCoordinator(
                         timerChoicesMillis = activeCombination.durations,
                         selectedPresetName = activeCombination.name,
                         layoutStyle = prefs.overlayLayoutStyle,
-                        themeConfig = sharedThemeConfig
+                        themeConfig = sharedThemeConfig,
+                        timeoutBehaviour = prefs.popupTimeoutBehaviour
                     ) == true
                 ) {
                     diagnostics.record(
@@ -418,6 +419,7 @@ class DecisionQueueCoordinator(
                     themeConfig = sharedThemeConfig,
                     layoutStyle = prefs.overlayLayoutStyle,
                     defaultTimerMillis = prefs.defaultTimerMillis,
+                    timeoutBehaviour = prefs.popupTimeoutBehaviour,
                     timerChoicesMillis = activeCombination.durations,
                     selectedPresetName = activeCombination.name,
                     savedCenterXFraction = prefs.popupCenterXFraction,
@@ -583,6 +585,7 @@ class DecisionQueueCoordinator(
             themeConfig = overlayThemeConfigProvider?.invoke(),
             layoutStyle = prefs.overlayLayoutStyle,
             defaultTimerMillis = prefs.defaultTimerMillis,
+            timeoutBehaviour = prefs.popupTimeoutBehaviour,
             timerChoicesMillis = activeCombination.durations,
             selectedPresetName = activeCombination.name,
             savedCenterXFraction = prefs.popupCenterXFraction,

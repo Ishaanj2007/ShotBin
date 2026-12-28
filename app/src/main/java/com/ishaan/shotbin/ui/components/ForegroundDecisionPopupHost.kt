@@ -85,7 +85,7 @@ fun ForegroundDecisionPopupHost(
         onTimeout(state.entity.mediaStoreId)
     }
 
-    val content = remember(state.entity, state.timerChoicesMillis, state.defaultTimerMillis, state.selectedPresetName, state.queuePosition, state.queueTotal, activeStyle) {
+    val content = remember(state.entity, state.timerChoicesMillis, state.defaultTimerMillis, state.selectedPresetName, state.queuePosition, state.queueTotal, state.timeoutBehaviour, activeStyle) {
         OverlayPopupContent.fromEntity(
             entity = state.entity,
             timerChoicesMillis = state.timerChoicesMillis,
@@ -94,7 +94,8 @@ fun ForegroundDecisionPopupHost(
             layoutStyle = activeStyle,
             queuePosition = state.queuePosition,
             queueTotal = state.queueTotal,
-            isPreviewDemo = false
+            isPreviewDemo = false,
+            timeoutBehaviour = state.timeoutBehaviour
         )
     }
 

@@ -2,6 +2,7 @@ package com.ishaan.shotbin.platform
 
 import com.ishaan.shotbin.data.local.ScreenshotEntity
 import com.ishaan.shotbin.data.preferences.OverlayLayoutStyle
+import com.ishaan.shotbin.data.preferences.PopupTimeoutBehaviour
 import com.ishaan.shotbin.data.preferences.TimerPresets
 
 /**
@@ -20,7 +21,8 @@ data class OverlayPopupContent(
     val defaultTimerMillis: Long,
     val selectedPresetName: String?,
     val layoutStyle: OverlayLayoutStyle,
-    val isPreviewDemo: Boolean
+    val isPreviewDemo: Boolean,
+    val timeoutBehaviour: PopupTimeoutBehaviour = PopupTimeoutBehaviour.DEFAULT
 ) {
     /**
      * Always yields exactly the active 3 preset durations (falling back to the built-in
@@ -35,6 +37,13 @@ data class OverlayPopupContent(
     val hasMultipleQueued: Boolean
         get() = queueTotal > 1
 
+    val timeoutSummaryLabel: String
+        get() = when (timeoutBehaviour) {
+            PopupTimeoutBehaviour.KEEP -> "No action = Keep"
+            PopupTimeoutBehaviour.APPLY_DEFAULT_TIMER ->
+                "No action = Apply ${TimerPresets.formatDuration(defaultTimerMillis)} timer"
+        }
+
     companion object {
         fun fromEntity(
             entity: ScreenshotEntity,
@@ -44,7 +53,8 @@ data class OverlayPopupContent(
             layoutStyle: OverlayLayoutStyle = OverlayLayoutStyle.DEFAULT,
             queuePosition: Int = 1,
             queueTotal: Int = 1,
-            isPreviewDemo: Boolean = false
+            isPreviewDemo: Boolean = false,
+            timeoutBehaviour: PopupTimeoutBehaviour = PopupTimeoutBehaviour.DEFAULT
         ): OverlayPopupContent = OverlayPopupContent(
             mediaStoreId = entity.mediaStoreId,
             displayName = entity.displayName,
@@ -55,7 +65,8 @@ data class OverlayPopupContent(
             defaultTimerMillis = defaultTimerMillis,
             selectedPresetName = selectedPresetName,
             layoutStyle = layoutStyle,
-            isPreviewDemo = isPreviewDemo
+            isPreviewDemo = isPreviewDemo,
+            timeoutBehaviour = timeoutBehaviour
         )
     }
 }

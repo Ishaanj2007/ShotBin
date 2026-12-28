@@ -283,12 +283,14 @@ fun MinimalOverlayContent(
                 )
                 Text(
                     text = if (content.hasMultipleQueued) {
-                        "${content.queuePosition} of ${content.queueTotal} · Auto-keeps in 5s"
+                        "${content.queuePosition} of ${content.queueTotal} · ${content.timeoutSummaryLabel}"
                     } else {
-                        "Auto-keeps in 5s"
+                        content.timeoutSummaryLabel
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             IconButton(
@@ -407,12 +409,14 @@ private fun SplitActionColumn(
                 )
                 Text(
                     text = if (content.hasMultipleQueued) {
-                        "${content.queuePosition} of ${content.queueTotal} · Auto-keeps in 5s"
+                        "${content.queuePosition} of ${content.queueTotal} · ${content.timeoutSummaryLabel}"
                     } else {
-                        "Auto-keeps in 5s"
+                        content.timeoutSummaryLabel
                     },
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
             IconButton(
@@ -516,9 +520,9 @@ fun PreviewFocusOverlayContent(
             )
             Text(
                 text = if (content.hasMultipleQueued) {
-                    "${content.queuePosition} of ${content.queueTotal} · Auto-keeps in 5s"
+                    "${content.queuePosition} of ${content.queueTotal} · ${content.timeoutSummaryLabel}"
                 } else {
-                    "Choose a cleanup action · Auto-keeps in 5s"
+                    content.timeoutSummaryLabel
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -597,9 +601,9 @@ fun BottomDockOverlayContent(
                 )
                 Text(
                     text = if (content.hasMultipleQueued) {
-                        "${content.queuePosition} of ${content.queueTotal} · Auto-keeps in 5s"
+                        "${content.queuePosition} of ${content.queueTotal} · ${content.timeoutSummaryLabel}"
                     } else {
-                        "Auto-keeps in 5s"
+                        content.timeoutSummaryLabel
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

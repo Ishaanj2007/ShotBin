@@ -2,6 +2,7 @@ package com.ishaan.shotbin.platform
 
 import com.ishaan.shotbin.data.local.ScreenshotEntity
 import com.ishaan.shotbin.data.preferences.OverlayLayoutStyle
+import com.ishaan.shotbin.data.preferences.PopupTimeoutBehaviour
 import com.ishaan.shotbin.ui.theme.OverlayThemeConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,6 +18,7 @@ data class ForegroundPopupState(
     val selectedPresetName: String? = null,
     val layoutStyle: OverlayLayoutStyle = OverlayLayoutStyle.DEFAULT,
     val themeConfig: OverlayThemeConfig? = null,
+    val timeoutBehaviour: PopupTimeoutBehaviour = PopupTimeoutBehaviour.DEFAULT,
     val correlationId: String?
 )
 
@@ -59,7 +61,8 @@ class PopupDeliveryCoordinator(
         timerChoicesMillis: List<Long> = com.ishaan.shotbin.data.preferences.TimerPresets.defaultCombination.durations,
         selectedPresetName: String? = null,
         layoutStyle: OverlayLayoutStyle = OverlayLayoutStyle.DEFAULT,
-        themeConfig: OverlayThemeConfig? = null
+        themeConfig: OverlayThemeConfig? = null,
+        timeoutBehaviour: PopupTimeoutBehaviour = PopupTimeoutBehaviour.DEFAULT
     ): Boolean {
         if (!foregroundResumed.get()) return false
         val current = _foregroundPopupState.value
@@ -75,6 +78,7 @@ class PopupDeliveryCoordinator(
             selectedPresetName = selectedPresetName,
             layoutStyle = layoutStyle,
             themeConfig = themeConfig,
+            timeoutBehaviour = timeoutBehaviour,
             correlationId = correlationId
         )
         diagnostics.record(

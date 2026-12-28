@@ -32,6 +32,7 @@ import androidx.core.view.isVisible
 import com.ishaan.shotbin.R
 import com.ishaan.shotbin.data.local.ScreenshotEntity
 import com.ishaan.shotbin.data.preferences.OverlayLayoutStyle
+import com.ishaan.shotbin.data.preferences.PopupTimeoutBehaviour
 import com.ishaan.shotbin.data.preferences.ThemeMode
 import com.ishaan.shotbin.data.preferences.ThemePreset
 import com.ishaan.shotbin.data.preferences.TimerPresets
@@ -153,6 +154,7 @@ data class OverlayPopupDisplayOptions(
     val themeConfig: OverlayThemeConfig? = null,
     val layoutStyle: OverlayLayoutStyle = OverlayLayoutStyle.DEFAULT,
     val defaultTimerMillis: Long = TimerPresets.TWENTY_FOUR_HOURS_MILLIS,
+    val timeoutBehaviour: PopupTimeoutBehaviour = PopupTimeoutBehaviour.DEFAULT,
     val timerChoicesMillis: List<Long> = TimerPresets.defaultCombination.durations,
     val selectedPresetName: String? = null,
     val savedCenterXFraction: Float? = null,
@@ -668,8 +670,17 @@ open class OverlayPopupController(
             titleLine.addView(queueBadge)
         }
 
+        val timeoutSummaryLabel = when (options.timeoutBehaviour) {
+            PopupTimeoutBehaviour.KEEP -> "No action = Keep"
+            PopupTimeoutBehaviour.APPLY_DEFAULT_TIMER ->
+                "No action = Apply ${TimerPresets.formatDuration(options.defaultTimerMillis)} timer"
+        }
+        val timeoutStatusPillLabel = when (options.timeoutBehaviour) {
+            PopupTimeoutBehaviour.KEEP -> context.getString(R.string.overlay_auto_keep)
+            PopupTimeoutBehaviour.APPLY_DEFAULT_TIMER -> "Auto-Timer"
+        }
         val hintSubtitle = TextView(context).apply {
-            text = context.getString(R.string.overlay_drag_hint)
+            text = timeoutSummaryLabel
             setTextColor(palette.subtitleText)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
             maxLines = 1
@@ -866,7 +877,7 @@ open class OverlayPopupController(
         }
 
         val statusPill = TextView(context).apply {
-            text = context.getString(R.string.overlay_auto_keep)
+            text = timeoutStatusPillLabel
             setTextColor(palette.subtitleText)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             setTypeface(Typeface.DEFAULT_BOLD)
@@ -907,14 +918,24 @@ open class OverlayPopupController(
         fun startCountdown(durationMs: Long) {
             activeTimer?.cancel()
             timerPausedForSelection = false
-            statusPill.text = context.getString(R.string.overlay_auto_keep)
+            statusPill.text = timeoutStatusPillLabel
             progressTrack.visibility = View.VISIBLE
             val safeDuration = durationMs.coerceAtLeast(100L)
             activeTimer = object : CountDownTimer(safeDuration, 33L) {
                 override fun onTick(millisUntilFinished: Long) {
                     remainingMillis = millisUntilFinished
                     val secs = millisUntilFinished / 1000.0
-                    countdownText.text = context.getString(R.string.overlay_keeping_in_seconds, secs)
+                    countdownText.text = when (options.timeoutBehaviour) {
+                        PopupTimeoutBehaviour.KEEP ->
+                            context.getString(R.string.overlay_keeping_in_seconds, secs)
+                        PopupTimeoutBehaviour.APPLY_DEFAULT_TIMER ->
+                            String.format(
+                                Locale.getDefault(),
+                                "Timer (%s) in %.1fs",
+                                TimerPresets.formatDuration(options.defaultTimerMillis),
+                                secs
+                            )
+                    }
                     val fraction = (millisUntilFinished.toFloat() /
                         ScreenshotLifecycleEngine.POPUP_AUTO_KEEP_TIMEOUT_MILLIS.toFloat())
                         .coerceIn(0f, 1f)
