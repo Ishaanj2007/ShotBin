@@ -6,11 +6,12 @@ All notable changes to ShotBin are documented in this file.
 
 ### Added
 
-- **Quick Ring (Overlay Expiry Selector)**: Replaced the conventional overlay timer buttons across all four overlay layouts (*Minimal*, *Split View*, *Preview Focus*, and *Bottom Dock*) with a compact, Play/Pause-sized circular **Quick Ring** control in both the foreground Compose popup and the background `WindowManager` overlay:
+- **Quick Ring (Independent Fifth Overlay Style)**: Added **Quick Ring** as a separate fifth selectable style under **Settings → Screenshot overlay · Layout style**, leaving all four original layouts (*Minimal*, *Split View*, *Preview Focus*, and *Bottom Dock*) completely unchanged with their 3-timer preset grid and Custom editor:
+  - Compact Play/Pause-sized circular ring across both foreground Compose and background `WindowManager` overlays.
   - Fixed four-preset cycle using existing timer constants: `1h`, `6h`, `12h`, and `24h` (default `24h` for every new screenshot; no Custom option inside Quick Ring).
   - **Tap** to cycle to the next preset; **hold (~1s)** to fill the ring and confirm once with a subtle expanding ring bloom and a single confirmation haptic.
   - **Keep** schedules the confirmed duration via the existing timer engine (or keeps the screenshot permanently if unconfirmed).
-  - Resets strictly to `24h` with cleared confirmation on every new screenshot, cancelling any in-flight hold on dismissal or rapid queue switches.
+  - Persists its dragged overlay position independently from the four original layouts (`quick_ring_center_x_fraction` / `quick_ring_center_y_fraction`), resets strictly to `24h` with cleared confirmation on every new screenshot, and cancels any in-flight hold on dismissal or rapid queue switches.
 - **Configurable Popup Timeout Behaviour**: Choose what happens when the 5-second screenshot popup expires without interaction in **Settings → Cleanup behaviour → Popup Timeout Behaviour**:
   - **Keep Screenshot** *(default)* — automatically saves the screenshot to **Saved** with no expiry timer.
   - **Apply Default Timer** — automatically schedules the screenshot using your configured default timer duration through the existing expiry and WorkManager infrastructure (never deletes immediately).
