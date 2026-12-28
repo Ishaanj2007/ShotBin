@@ -2,6 +2,16 @@
 
 All notable changes to ShotBin are documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- **Configurable Popup Timeout Behaviour**: Choose what happens when the 5-second screenshot popup expires without interaction in **Settings → Cleanup behaviour → Popup Timeout Behaviour**:
+  - **Keep Screenshot** *(default)* — automatically saves the screenshot to **Saved** with no expiry timer.
+  - **Apply Default Timer** — automatically schedules the screenshot using your configured default timer duration through the existing expiry and WorkManager infrastructure (never deletes immediately).
+- All four overlay layouts (*Minimal*, *Split View*, *Preview Focus*, and *Bottom Dock*) now display the configured timeout action (`No action = Keep` or `No action = Apply <duration> timer`).
+- Manual actions (**Keep**, **Timer**, **Delete**) and explicit dismissal continue to take precedence and keep screenshots safe.
+
 ## [1.1.0] - 2026-12-15
 
 ### Highlights
