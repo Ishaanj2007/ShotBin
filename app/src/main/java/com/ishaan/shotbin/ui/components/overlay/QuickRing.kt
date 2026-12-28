@@ -1,5 +1,16 @@
 package com.ishaan.shotbin.ui.components.overlay
 
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -24,6 +35,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -135,12 +147,15 @@ fun QuickRing(
     val currentOnCycle by rememberUpdatedState(onCyclePreset)
     val currentOnConfirm by rememberUpdatedState(onConfirmPreset)
     val currentOnHoldStateChange by rememberUpdatedState(onHoldStateChange)
+    val view = LocalView.current
 
     val scope = rememberCoroutineScope()
     var internalHoldProgress by remember(itemKey) { mutableFloatStateOf(0f) }
     var isHolding by remember(itemKey) { mutableStateOf(false) }
+    val bloomProgress = remember(itemKey) { Animatable(0f) }
+    var bloomJob by remember(itemKey) { mutableStateOf<Job?>(null) }
 
-    // Cancel any active hold when the queue item changes
+    // Cancel any active hold or bloom when the queue item changes
     val gestureMachine = remember(itemKey, holdDurationMillis) {
         QuickRingGestureStateMachine(holdDurationMillis)
     }
@@ -149,6 +164,9 @@ fun QuickRing(
     LaunchedEffect(itemKey) {
         holdJob?.cancel()
         holdJob = null
+        bloomJob?.cancel()
+        bloomJob = null
+        bloomProgress.snapTo(0f)
         gestureMachine.reset()
         internalHoldProgress = 0f
         isHolding = false
@@ -156,8 +174,21 @@ fun QuickRing(
     }
 
     val effectiveHoldProgress = externalHoldProgress ?: internalHoldProgress
+    val animatedHoldProgress by animateFloatAsState(
+        targetValue = effectiveHoldProgress.coerceIn(0f, 1f),
+        animationSpec = tween(
+            durationMillis = if (isHolding || externalHoldProgress != null) 32 else 180,
+            easing = FastOutSlowInEasing
+        ),
+        label = "quickRingHoldProgress"
+    )
     val totalPresets = QuickRingPresets.availablePresets().size.coerceAtLeast(1)
-    val presetFraction = (QuickRingPresets.indexOf(selectedPreset) + 1).toFloat() / totalPresets.toFloat()
+    val targetPresetFraction = (QuickRingPresets.indexOf(selectedPreset) + 1).toFloat() / totalPresets.toFloat()
+    val animatedPresetFraction by animateFloatAsState(
+        targetValue = targetPresetFraction,
+        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+        label = "quickRingPresetFraction"
+    )
 
     val trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
     val accentColor = MaterialTheme.colorScheme.primary
@@ -217,6 +248,16 @@ fun QuickRing(
                             if (outcome == QuickRingGestureStateMachine.Outcome.HOLD_CONFIRM) {
                                 confirmedDuringGesture = true
                                 internalHoldProgress = 1f
+                                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                                bloomJob?.cancel()
+                                bloomJob = scope.launch {
+                                    bloomProgress.snapTo(0f)
+                                    bloomProgress.animateTo(
+                                        targetValue = 1f,
+                                        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing)
+                                    )
+                                    bloomProgress.snapTo(0f)
+                                }
                                 currentOnConfirm()
                                 break
                             }
@@ -294,14 +335,14 @@ fun QuickRing(
             drawArc(
                 color = accentColor.copy(alpha = if (isConfirmed) 1f else 0.72f),
                 startAngle = -90f,
-                sweepAngle = 360f * presetFraction,
+                sweepAngle = 360f * animatedPresetFraction,
                 useCenter = false,
                 topLeft = topLeft,
                 size = arcSize,
                 style = Stroke(width = strokePx, cap = StrokeCap.Round)
             )
 
-            val clampedHold = effectiveHoldProgress.coerceIn(0f, 1f)
+            val clampedHold = animatedHoldProgress.coerceIn(0f, 1f)
             if (clampedHold > 0.01f) {
                 drawArc(
                     color = accentColor,
@@ -313,19 +354,41 @@ fun QuickRing(
                     style = Stroke(width = strokePx + 1.5.dp.toPx(), cap = StrokeCap.Round)
                 )
             }
+
+            val bloom = bloomProgress.value
+            if (bloom > 0.005f) {
+                val baseRadius = (size.minDimension - strokePx) / 2f
+                val extraRadius = 7.dp.toPx() * bloom
+                drawCircle(
+                    color = accentColor.copy(alpha = (1f - bloom) * 0.42f),
+                    radius = baseRadius + extraRadius,
+                    style = Stroke(width = (2.dp * (1f - bloom * 0.5f)).toPx())
+                )
+            }
         }
 
-        Text(
-            text = selectedPreset.displayLabel,
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold
-            ),
-            color = labelColor,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Clip,
-            modifier = Modifier.testTag("quick_ring_label")
-        )
+        AnimatedContent(
+            targetState = selectedPreset.displayLabel,
+            transitionSpec = {
+                (fadeIn(animationSpec = tween(150)) + scaleIn(initialScale = 0.86f, animationSpec = tween(150)))
+                    .togetherWith(
+                        fadeOut(animationSpec = tween(100)) + scaleOut(targetScale = 0.92f, animationSpec = tween(100))
+                    )
+            },
+            label = "quickRingLabelTransition"
+        ) { label ->
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = labelColor,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip,
+                modifier = Modifier.testTag("quick_ring_label")
+            )
+        }
     }
 }

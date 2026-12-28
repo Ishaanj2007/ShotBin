@@ -1,5 +1,6 @@
 package com.ishaan.shotbin.platform
 
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
@@ -19,6 +20,7 @@ import android.provider.Settings
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -1904,6 +1906,12 @@ private class QuickRingNativeView(
     private var currentPreset: QuickRingPreset = QuickRingPresets.defaultPreset
     private var isConfirmed: Boolean = false
     private var holdProgress: Float = 0f
+    private var animatedPresetFraction: Float = computePresetFraction(QuickRingPresets.defaultPreset)
+    private var bloomProgress: Float = 0f
+
+    private var presetAnimator: ValueAnimator? = null
+    private var holdResetAnimator: ValueAnimator? = null
+    private var bloomAnimator: ValueAnimator? = null
 
     private var trackColor: Int = withAlpha(palette.cardStroke, 180)
     private var accentColor: Int = palette.progressFill
@@ -1915,6 +1923,7 @@ private class QuickRingNativeView(
     private val holdStrokePx = 4.5f * density
     private val ringDiameterPx = 46f * density
     private val arcRect = RectF()
+    private val smoothInterpolator = DecelerateInterpolator(1.5f)
 
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -1933,6 +1942,9 @@ private class QuickRingNativeView(
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
         strokeWidth = holdStrokePx
+    }
+    private val bloomPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
     }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
@@ -1956,6 +1968,8 @@ private class QuickRingNativeView(
             if (outcome == QuickRingGestureStateMachine.Outcome.HOLD_CONFIRM) {
                 confirmedDuringGesture = true
                 holdProgress = 1f
+                performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                startConfirmationBloom()
                 onConfirmPreset()
                 invalidate()
                 return
@@ -1972,10 +1986,65 @@ private class QuickRingNativeView(
     }
 
     fun bindState(preset: QuickRingPreset, confirmed: Boolean) {
+        val targetFraction = computePresetFraction(preset)
+        val changedPreset = currentPreset.id != preset.id
         currentPreset = preset
         isConfirmed = confirmed
         updateContentDescription()
-        invalidate()
+        if (changedPreset && isAttachedToWindow) {
+            presetAnimator?.cancel()
+            val startFraction = animatedPresetFraction
+            presetAnimator = ValueAnimator.ofFloat(startFraction, targetFraction).apply {
+                duration = 200L
+                interpolator = smoothInterpolator
+                addUpdateListener { anim ->
+                    animatedPresetFraction = anim.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+        } else {
+            presetAnimator?.cancel()
+            animatedPresetFraction = targetFraction
+            invalidate()
+        }
+    }
+
+    private fun computePresetFraction(preset: QuickRingPreset): Float {
+        val totalPresets = QuickRingPresets.availablePresets().size.coerceAtLeast(1)
+        return (QuickRingPresets.indexOf(preset) + 1).toFloat() / totalPresets.toFloat()
+    }
+
+    private fun startConfirmationBloom() {
+        bloomAnimator?.cancel()
+        bloomAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 360L
+            interpolator = smoothInterpolator
+            addUpdateListener { anim ->
+                bloomProgress = anim.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    private fun animateHoldProgressToIdle() {
+        val start = holdProgress
+        holdResetAnimator?.cancel()
+        if (start <= 0.01f) {
+            holdProgress = 0f
+            invalidate()
+            return
+        }
+        holdResetAnimator = ValueAnimator.ofFloat(start, 0f).apply {
+            duration = 180L
+            interpolator = smoothInterpolator
+            addUpdateListener { anim ->
+                holdProgress = anim.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
     }
 
     fun updateTheme(palette: OverlayPopupPalette) {
@@ -2019,15 +2088,21 @@ private class QuickRingNativeView(
         trackPaint.color = trackColor
         canvas.drawArc(arcRect, 0f, 360f, false, trackPaint)
 
-        val totalPresets = QuickRingPresets.availablePresets().size.coerceAtLeast(1)
-        val presetFraction = (QuickRingPresets.indexOf(currentPreset) + 1).toFloat() / totalPresets.toFloat()
         arcPaint.color = if (isConfirmed) accentColor else withAlpha(accentColor, 184)
-        canvas.drawArc(arcRect, -90f, 360f * presetFraction, false, arcPaint)
+        canvas.drawArc(arcRect, -90f, 360f * animatedPresetFraction, false, arcPaint)
 
         val clampedHold = holdProgress.coerceIn(0f, 1f)
         if (clampedHold > 0.01f) {
             holdPaint.color = accentColor
             canvas.drawArc(arcRect, -90f, 360f * clampedHold, false, holdPaint)
+        }
+
+        if (bloomProgress > 0.005f) {
+            val extraRadius = 7f * density * bloomProgress
+            val bloomAlpha = ((1f - bloomProgress) * 0.42f * 255f).roundToInt().coerceIn(0, 255)
+            bloomPaint.color = withAlpha(accentColor, bloomAlpha)
+            bloomPaint.strokeWidth = (2f * (1f - bloomProgress * 0.5f)) * density
+            canvas.drawCircle(cx, cy, radius + extraRadius, bloomPaint)
         }
 
         textPaint.color = if (isConfirmed) confirmedTextColor else normalTextColor
@@ -2041,6 +2116,7 @@ private class QuickRingNativeView(
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
+                holdResetAnimator?.cancel()
                 downX = event.x
                 downY = event.y
                 confirmedDuringGesture = false
@@ -2075,8 +2151,7 @@ private class QuickRingNativeView(
                 } else {
                     gestureMachine.onCancel()
                 }
-                holdProgress = 0f
-                invalidate()
+                animateHoldProgressToIdle()
                 return true
             }
             MotionEvent.ACTION_CANCEL -> {
@@ -2095,12 +2170,15 @@ private class QuickRingNativeView(
         cancelledDuringGesture = true
         ringHandler.removeCallbacks(holdTickRunnable)
         gestureMachine.onCancel()
-        holdProgress = 0f
-        invalidate()
+        animateHoldProgressToIdle()
     }
 
     override fun onDetachedFromWindow() {
         ringHandler.removeCallbacks(holdTickRunnable)
+        presetAnimator?.cancel()
+        holdResetAnimator?.cancel()
+        bloomAnimator?.cancel()
+        bloomProgress = 0f
         gestureMachine.reset()
         holdProgress = 0f
         super.onDetachedFromWindow()
