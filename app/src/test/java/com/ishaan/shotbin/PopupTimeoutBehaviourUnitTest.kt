@@ -56,7 +56,7 @@ class PopupTimeoutBehaviourUnitTest {
         override suspend fun getByIds(ids: List<Long>): List<ScreenshotEntity> = ids.mapNotNull { items.value[it] }
         override suspend fun getAllTimed(): List<ScreenshotEntity> = items.value.values.filter { it.lifecycleState == LifecycleState.TIMED }
         override suspend fun getAllInAppTrash(): List<ScreenshotEntity> = items.value.values.filter { it.lifecycleState == LifecycleState.IN_APP_TRASH }
-        override suspend fun getAllActive(): List<ScreenshotEntity> = items.value.values.filter { it.deletionState != DeletionState.DELETED_PERMANENT }
+        override suspend fun getAllActive(): List<ScreenshotEntity> = items.value.values.filter { it.lifecycleState != LifecycleState.DELETED }
         override suspend fun insertIfAbsent(entity: ScreenshotEntity): Boolean {
             if (entity.mediaStoreId in items.value) return false
             items.value = items.value + (entity.mediaStoreId to entity)
