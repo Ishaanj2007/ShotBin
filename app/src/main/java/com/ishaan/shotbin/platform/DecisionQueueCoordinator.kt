@@ -413,6 +413,7 @@ class DecisionQueueCoordinator(
                     correlationId = corrId
                 )
 
+                val (savedX, savedY) = prefs.popupPositionFor(prefs.overlayLayoutStyle)
                 val options = OverlayPopupDisplayOptions(
                     themePreset = prefs.themePreset,
                     themeMode = prefs.themeMode,
@@ -422,8 +423,8 @@ class DecisionQueueCoordinator(
                     timeoutBehaviour = prefs.popupTimeoutBehaviour,
                     timerChoicesMillis = activeCombination.durations,
                     selectedPresetName = activeCombination.name,
-                    savedCenterXFraction = prefs.popupCenterXFraction,
-                    savedCenterYFraction = prefs.popupCenterYFraction,
+                    savedCenterXFraction = savedX,
+                    savedCenterYFraction = savedY,
                     queuePosition = 1,
                     queueTotal = queueTotal,
                     isPreviewDemo = false
@@ -431,7 +432,8 @@ class DecisionQueueCoordinator(
 
                 val callbacks = buildCallbacks(
                     defaultTimerMillis = prefs.defaultTimerMillis,
-                    isPreview = false
+                    isPreview = false,
+                    layoutStyle = prefs.overlayLayoutStyle
                 )
 
                 diagnostics.record(
@@ -579,6 +581,7 @@ class DecisionQueueCoordinator(
     suspend fun showPreviewPopup(previewEntity: ScreenshotEntity): Boolean {
         val prefs = preferencesRepository.preferencesFlow.first()
         val activeCombination = prefs.activeTimerCombination
+        val (savedX, savedY) = prefs.popupPositionFor(prefs.overlayLayoutStyle)
         val options = OverlayPopupDisplayOptions(
             themePreset = prefs.themePreset,
             themeMode = prefs.themeMode,
@@ -588,8 +591,8 @@ class DecisionQueueCoordinator(
             timeoutBehaviour = prefs.popupTimeoutBehaviour,
             timerChoicesMillis = activeCombination.durations,
             selectedPresetName = activeCombination.name,
-            savedCenterXFraction = prefs.popupCenterXFraction,
-            savedCenterYFraction = prefs.popupCenterYFraction,
+            savedCenterXFraction = savedX,
+            savedCenterYFraction = savedY,
             queuePosition = 1,
             queueTotal = 1,
             isPreviewDemo = true
@@ -599,7 +602,8 @@ class DecisionQueueCoordinator(
             options = options,
             callbacks = buildCallbacks(
                 defaultTimerMillis = prefs.defaultTimerMillis,
-                isPreview = true
+                isPreview = true,
+                layoutStyle = prefs.overlayLayoutStyle
             )
         )
         return result is OverlayAttachResult.Attached
@@ -665,7 +669,8 @@ class DecisionQueueCoordinator(
 
     private fun buildCallbacks(
         defaultTimerMillis: Long,
-        isPreview: Boolean
+        isPreview: Boolean,
+        layoutStyle: com.ishaan.shotbin.data.preferences.OverlayLayoutStyle = com.ishaan.shotbin.data.preferences.OverlayLayoutStyle.DEFAULT
     ): OverlayPopupController.Callbacks = object : OverlayPopupController.Callbacks {
 
         private val decisionHandled = AtomicBoolean(false)
@@ -820,7 +825,11 @@ class DecisionQueueCoordinator(
 
         override fun onPositionSaved(centerXFraction: Float, centerYFraction: Float) {
             scope.launch {
-                preferencesRepository.setPopupPosition(centerXFraction, centerYFraction)
+                if (layoutStyle == com.ishaan.shotbin.data.preferences.OverlayLayoutStyle.QUICK_RING) {
+                    preferencesRepository.setQuickRingPosition(centerXFraction, centerYFraction)
+                } else {
+                    preferencesRepository.setPopupPosition(centerXFraction, centerYFraction)
+                }
             }
         }
 

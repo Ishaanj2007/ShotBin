@@ -380,6 +380,8 @@ data class UserPreferences(
     val viewMode: ViewMode = ViewMode.LIST,
     val popupCenterXFraction: Float? = null,
     val popupCenterYFraction: Float? = null,
+    val quickRingCenterXFraction: Float? = null,
+    val quickRingCenterYFraction: Float? = null,
     val baselineScanCompleted: Boolean = false,
     val lastSuccessfulScanMillis: Long = 0L,
     val highestKnownMediaStoreId: Long = 0L,
@@ -398,6 +400,16 @@ data class UserPreferences(
 
     val hasSavedPopupPosition: Boolean
         get() = popupCenterXFraction != null && popupCenterYFraction != null
+
+    val hasSavedQuickRingPosition: Boolean
+        get() = quickRingCenterXFraction != null && quickRingCenterYFraction != null
+
+    fun popupPositionFor(style: OverlayLayoutStyle): Pair<Float?, Float?> =
+        if (style == OverlayLayoutStyle.QUICK_RING) {
+            quickRingCenterXFraction to quickRingCenterYFraction
+        } else {
+            popupCenterXFraction to popupCenterYFraction
+        }
 
     val detectionWatermark: DetectionWatermarkState
         get() = DetectionWatermarkState(
@@ -428,6 +440,8 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) {
         val VIEW_MODE = stringPreferencesKey("view_mode")
         val POPUP_CENTER_X_FRACTION = floatPreferencesKey("popup_center_x_fraction")
         val POPUP_CENTER_Y_FRACTION = floatPreferencesKey("popup_center_y_fraction")
+        val QUICK_RING_CENTER_X_FRACTION = floatPreferencesKey("quick_ring_center_x_fraction")
+        val QUICK_RING_CENTER_Y_FRACTION = floatPreferencesKey("quick_ring_center_y_fraction")
         val BASELINE_SCAN_COMPLETED = booleanPreferencesKey("baseline_scan_completed")
         val LAST_SUCCESSFUL_SCAN_MILLIS = longPreferencesKey("last_successful_scan_millis")
         val HIGHEST_KNOWN_MEDIA_STORE_ID = longPreferencesKey("highest_known_media_store_id")
@@ -486,6 +500,8 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) {
                 ?: ViewMode.LIST,
             popupCenterXFraction = prefs[Keys.POPUP_CENTER_X_FRACTION]?.coerceIn(0f, 1f),
             popupCenterYFraction = prefs[Keys.POPUP_CENTER_Y_FRACTION]?.coerceIn(0f, 1f),
+            quickRingCenterXFraction = prefs[Keys.QUICK_RING_CENTER_X_FRACTION]?.coerceIn(0f, 1f),
+            quickRingCenterYFraction = prefs[Keys.QUICK_RING_CENTER_Y_FRACTION]?.coerceIn(0f, 1f),
             baselineScanCompleted = prefs[Keys.BASELINE_SCAN_COMPLETED] ?: false,
             lastSuccessfulScanMillis = prefs[Keys.LAST_SUCCESSFUL_SCAN_MILLIS] ?: 0L,
             highestKnownMediaStoreId = prefs[Keys.HIGHEST_KNOWN_MEDIA_STORE_ID] ?: 0L,
@@ -746,10 +762,19 @@ class PreferencesRepository(private val dataStore: DataStore<Preferences>) {
         }
     }
 
+    suspend fun setQuickRingPosition(centerXFraction: Float, centerYFraction: Float) {
+        dataStore.edit { prefs ->
+            prefs[Keys.QUICK_RING_CENTER_X_FRACTION] = centerXFraction.coerceIn(0f, 1f)
+            prefs[Keys.QUICK_RING_CENTER_Y_FRACTION] = centerYFraction.coerceIn(0f, 1f)
+        }
+    }
+
     suspend fun resetPopupPosition() {
         dataStore.edit { prefs ->
             prefs.remove(Keys.POPUP_CENTER_X_FRACTION)
             prefs.remove(Keys.POPUP_CENTER_Y_FRACTION)
+            prefs.remove(Keys.QUICK_RING_CENTER_X_FRACTION)
+            prefs.remove(Keys.QUICK_RING_CENTER_Y_FRACTION)
         }
     }
 
