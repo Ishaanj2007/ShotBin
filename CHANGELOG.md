@@ -4,18 +4,42 @@ All notable changes to ShotBin are documented in this file.
 
 ## [Unreleased]
 
-### Added
+## [1.2.0] - 2026-12-29
 
-- **Quick Ring (Independent Fifth Overlay Style)**: Added **Quick Ring** as a standalone floating circular timer under **Settings → Screenshot overlay · Layout style**, leaving all four original layouts (*Minimal*, *Split View*, *Preview Focus*, and *Bottom Dock*) completely unchanged with their 3-timer preset grid and Custom editor:
-  - Renders **only** a single compact floating circle (`54dp` ring, transparent around it) displaying the selected duration (`1h`, `6h`, `12h`, or `24h`, default `24h` per screenshot) — no card, header, thumbnail, Keep/Delete buttons, close icon, or visible countdown bar.
-  - **Tap** to cycle presets; **hold (~1s)** to fill the border arc and confirm once with a subtle expanding bloom and single confirmation haptic; **drag** to reposition freely.
-  - Preserves the internal 5-second timeout: applies the confirmed duration via the existing timer scheduler (or normal auto-Keep / timeout behaviour when unconfirmed).
-  - Persists its dragged position independently (`quick_ring_center_x_fraction` / `quick_ring_center_y_fraction`), resets strictly to `24h` with cleared confirmation on every new screenshot, and cancels any in-flight hold on dismissal or rapid queue switches.
-- **Configurable Popup Timeout Behaviour**: Choose what happens when the 5-second screenshot popup expires without interaction in **Settings → Cleanup behaviour → Popup Timeout Behaviour**:
-  - **Keep Screenshot** *(default)* — automatically saves the screenshot to **Saved** with no expiry timer.
-  - **Apply Default Timer** — automatically schedules the screenshot using your configured default timer duration through the existing expiry and WorkManager infrastructure (never deletes immediately).
-- All four overlay layouts (*Minimal*, *Split View*, *Preview Focus*, and *Bottom Dock*) now display the configured timeout action (`No action = Keep` or `No action = Apply <duration> timer`).
-- Manual actions (**Keep**, **Timer**, **Delete**) and explicit dismissal continue to take precedence and keep screenshots safe.
+### Highlights
+
+- **Quick Ring (Standalone Floating Circle)**: Added a brand-new fifth overlay style under **Settings → Screenshot overlay · Layout style** that floats only a single draggable circular ring (`54dp`, transparent surroundings) — leaving all four classic layouts (*Minimal*, *Split View*, *Preview Focus*, and *Bottom Dock*) untouched.
+- **Four Classic Overlay Layouts**: Choose between *Minimal*, *Split View*, *Preview Focus* *(default)*, and *Bottom Dock* with live theme-synced wireframe previews in Settings.
+- **Configurable Popup Timeout Behaviour**: Pick whether ignoring the 5-second popup saves the screenshot permanently (**Keep Screenshot**, default) or automatically schedules your default timer (**Apply Default Timer**).
+- **Working Built-In App Updater**: Download and install new GitHub Releases directly inside ShotBin with signing verification, install-permission guidance, and clearer error handling.
+- **Polished Themes, Branding & About Page**: Unified overlay theme support across light, dark, curated, and Material You palettes, adaptive logo and monochrome launcher icon, cleaner About page, and an optional GitHub star/share prompt.
+
+### Quick Ring (5th Overlay Style)
+
+- Starts at `24h` for every new screenshot with a smooth clockwise-draining 5-second countdown around the outer border.
+- **First tap** immediately stops the 5-second auto-Keep countdown (manual mode) and steps through `24h → 1h → 6h → 12h → SAVE → 24h`.
+- **Hold (~1s)** works on **all five options**: holding on `1h`, `6h`, `12h`, or `24h` immediately schedules that duration; holding on `SAVE` permanently keeps the screenshot in **Saved** (no expiry timer).
+- Tapping `SAVE` wraps back to `24h` without saving.
+- Subtle bloom effect, single gentle confirmation haptic, smooth entrance (`210ms`) and fast exit (`120ms`), reduced-motion support, and drag-to-move with independent saved position (`quick_ring_center_x_fraction` / `quick_ring_center_y_fraction`).
+
+### Popup Timeout & Classic Layouts
+
+- Added **Settings → Cleanup behaviour → Popup Timeout Behaviour** (*Keep Screenshot* default vs. *Apply Default Timer*).
+- All four classic overlay layouts show the configured timeout action (`No action = Keep` or `No action = Apply <duration> timer`).
+- Classic layouts keep their full 3-timer preset grid, one-off Custom editor, Keep/Delete row, and shared saved position.
+
+### Built-In Updater
+
+- Configured GitHub-release APK installation permission (`REQUEST_INSTALL_PACKAGES`) for direct in-app updates.
+- Enabled in-app APK download with signing-certificate compatibility verification, unknown-app install permission handling, and improved download/install error messages.
+
+### Themes, Branding & Community
+
+- Unified foreground and background overlay theming across light, dark, curated, and Material You dynamic palettes with improved light-mode surface contrast and live theme updates.
+- Added a one-time reset for sticky system `UiModeManager` night-mode overrides on app startup.
+- Updated launcher icon sizing and added a themed monochrome icon plus adaptive `ShotBinBrandLogo` tinting across the app and notifications.
+- Cleaned up the About page branding, removed duplicate Developer navigation, added a **LyricBar** project link, and introduced an optional dismissible community star/share prompt.
+- Added GitHub bug-report and feature-request issue templates and updated repository screenshots.
 
 ## [1.1.0] - 2026-12-15
 
