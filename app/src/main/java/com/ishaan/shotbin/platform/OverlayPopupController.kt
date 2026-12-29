@@ -1860,12 +1860,17 @@ open class OverlayPopupController(
         ringView.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
             override fun onViewAttachedToWindow(v: View) {
                 if (!actionCommitted && activeTimer == null) {
+                    val totalMs = ScreenshotLifecycleEngine.POPUP_AUTO_KEEP_TIMEOUT_MILLIS.toFloat()
+                    ringView.setCountdownProgress(1f)
                     activeTimer = object : CountDownTimer(
                         ScreenshotLifecycleEngine.POPUP_AUTO_KEEP_TIMEOUT_MILLIS,
-                        250L
+                        16L
                     ) {
-                        override fun onTick(millisUntilFinished: Long) = Unit
+                        override fun onTick(millisUntilFinished: Long) {
+                            ringView.setCountdownProgress(millisUntilFinished.toFloat() / totalMs)
+                        }
                         override fun onFinish() {
+                            ringView.setCountdownProgress(0f)
                             val confirmed = quickRingState
                                 .takeIf { it.mediaStoreId == entity.mediaStoreId }
                                 ?.confirmedPreset

@@ -25,6 +25,7 @@ import com.ishaan.shotbin.data.preferences.QuickRingSelectionState
 fun QuickRingOverlayContent(
     itemKey: Long,
     quickRingState: QuickRingSelectionState,
+    countdownProgress: Float,
     onQuickRingCycle: () -> Unit,
     onQuickRingConfirm: () -> Unit,
     modifier: Modifier = Modifier
@@ -53,7 +54,8 @@ fun QuickRingOverlayContent(
             itemKey = itemKey,
             ringSize = 54.dp,
             touchTargetSize = 72.dp,
-            strokeWidth = 3.25.dp
+            strokeWidth = 3.25.dp,
+            countdownProgress = countdownProgress
         )
     }
 }

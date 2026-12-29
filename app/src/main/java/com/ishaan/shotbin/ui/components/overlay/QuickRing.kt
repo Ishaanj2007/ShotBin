@@ -58,6 +58,20 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
+ * Computes the clockwise-draining outer arc for Quick Ring's 5-second auto-Keep countdown.
+ *
+ * At `progress = 1f`, the ring is completely filled starting at 12 o'clock (`-90°`, sweep `360°`).
+ * As `progress` approaches `0f`, the start angle advances clockwise so the remaining stroke
+ * progressively disappears clockwise around the circle.
+ */
+fun computeClockwiseDrainArc(progress: Float): Pair<Float, Float> {
+    val clamped = progress.coerceIn(0f, 1f)
+    val startAngle = -90f + 360f * (1f - clamped)
+    val sweepAngle = 360f * clamped
+    return startAngle to sweepAngle
+}
+
+/**
  * Pure gesture state machine for [QuickRing], testable without Android instrumentation.
  *
  * Rules:
@@ -143,6 +157,7 @@ fun QuickRing(
     strokeWidth: Dp = 3.dp,
     holdDurationMillis: Long = QuickRingPresets.HOLD_CONFIRM_DURATION_MILLIS,
     externalHoldProgress: Float? = null,
+    countdownProgress: Float? = null,
     onHoldStateChange: (Boolean) -> Unit = {}
 ) {
     val currentOnCycle by rememberUpdatedState(onCyclePreset)
@@ -202,6 +217,11 @@ fun QuickRing(
         targetValue = targetPresetFraction,
         animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
         label = "quickRingPresetFraction"
+    )
+    val animatedCountdownProgress by animateFloatAsState(
+        targetValue = (countdownProgress ?: 1f).coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 60, easing = FastOutSlowInEasing),
+        label = "quickRingCountdownProgress"
     )
 
     val trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
@@ -349,26 +369,48 @@ fun QuickRing(
                 style = Stroke(width = strokePx, cap = StrokeCap.Round)
             )
 
-            drawArc(
-                color = accentColor.copy(alpha = if (isConfirmed) 1f else 0.72f),
-                startAngle = -90f,
-                sweepAngle = 360f * animatedPresetFraction,
-                useCenter = false,
-                topLeft = topLeft,
-                size = arcSize,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round)
-            )
+            if (countdownProgress != null) {
+                // Outer 5-second auto-Keep ring draining smoothly clockwise.
+                val (drainStart, drainSweep) = computeClockwiseDrainArc(animatedCountdownProgress)
+                if (drainSweep > 0.5f) {
+                    drawArc(
+                        color = accentColor.copy(alpha = if (isConfirmed) 1f else 0.88f),
+                        startAngle = drainStart,
+                        sweepAngle = drainSweep,
+                        useCenter = false,
+                        topLeft = topLeft,
+                        size = arcSize,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                    )
+                }
+            } else {
+                drawArc(
+                    color = accentColor.copy(alpha = if (isConfirmed) 1f else 0.72f),
+                    startAngle = -90f,
+                    sweepAngle = 360f * animatedPresetFraction,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                )
+            }
 
             val clampedHold = animatedHoldProgress.coerceIn(0f, 1f)
             if (clampedHold > 0.01f) {
+                val holdInset = if (countdownProgress != null) strokePx * 1.45f else 0f
+                val holdTopLeft = Offset(inset + holdInset / 2f, inset + holdInset / 2f)
+                val holdSize = Size(
+                    (arcSize.width - holdInset).coerceAtLeast(1f),
+                    (arcSize.height - holdInset).coerceAtLeast(1f)
+                )
                 drawArc(
                     color = accentColor,
                     startAngle = -90f,
                     sweepAngle = 360f * clampedHold,
                     useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokePx + 1.5.dp.toPx(), cap = StrokeCap.Round)
+                    topLeft = holdTopLeft,
+                    size = holdSize,
+                    style = Stroke(width = strokePx + 1.dp.toPx(), cap = StrokeCap.Round)
                 )
             }
 

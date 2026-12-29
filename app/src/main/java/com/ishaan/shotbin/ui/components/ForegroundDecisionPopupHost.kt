@@ -154,6 +154,7 @@ fun ForegroundDecisionPopupHost(
                     QuickRingOverlayContent(
                         itemKey = state.entity.mediaStoreId,
                         quickRingState = quickRingState,
+                        countdownProgress = progress,
                         onQuickRingCycle = {
                             if (quickRingState.mediaStoreId == state.entity.mediaStoreId) {
                                 quickRingState = quickRingState.cycleNext()

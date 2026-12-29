@@ -18,6 +18,7 @@ import android.view.animation.DecelerateInterpolator
 import com.ishaan.shotbin.data.preferences.QuickRingPreset
 import com.ishaan.shotbin.data.preferences.QuickRingPresets
 import com.ishaan.shotbin.ui.components.overlay.QuickRingGestureStateMachine
+import com.ishaan.shotbin.ui.components.overlay.computeClockwiseDrainArc
 import kotlin.math.roundToInt
 
 /**
@@ -51,6 +52,7 @@ internal class QuickRingNativeView(
     private var currentPreset: QuickRingPreset = QuickRingPresets.defaultPreset
     private var isConfirmed: Boolean = false
     private var holdProgress: Float = 0f
+    private var countdownProgress: Float = 1f
     private var animatedPresetFraction: Float = computePresetFraction(QuickRingPresets.defaultPreset)
     private var bloomProgress: Float = 0f
 
@@ -67,9 +69,10 @@ internal class QuickRingNativeView(
     private var confirmedTextColor: Int = palette.badgeIcon
 
     private val strokePx = 3.25f * density
-    private val holdStrokePx = 4.5f * density
+    private val holdStrokePx = 4f * density
     private val ringDiameterPx = 54f * density
     private val arcRect = RectF()
+    private val holdArcRect = RectF()
     private val smoothInterpolator = DecelerateInterpolator(1.5f)
 
     private val discPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -164,6 +167,13 @@ internal class QuickRingNativeView(
             animatedPresetFraction = targetFraction
             invalidate()
         }
+    }
+
+    fun setCountdownProgress(progress: Float) {
+        val clamped = progress.coerceIn(0f, 1f)
+        if (kotlin.math.abs(clamped - countdownProgress) < 0.001f) return
+        countdownProgress = clamped
+        invalidate()
     }
 
     fun updateTheme(palette: OverlayPopupPalette) {
@@ -276,15 +286,20 @@ internal class QuickRingNativeView(
         trackPaint.color = trackColor
         canvas.drawArc(arcRect, 0f, 360f, false, trackPaint)
 
-        // Preset fraction border arc
-        arcPaint.color = if (isConfirmed) accentColor else withAlpha(accentColor, 190)
-        canvas.drawArc(arcRect, -90f, 360f * animatedPresetFraction, false, arcPaint)
+        // Outer 5-second auto-Keep ring draining smoothly clockwise from full (1f) to empty (0f)
+        val (drainStart, drainSweep) = computeClockwiseDrainArc(countdownProgress)
+        if (drainSweep > 0.5f) {
+            arcPaint.color = if (isConfirmed) accentColor else withAlpha(accentColor, 225)
+            canvas.drawArc(arcRect, drainStart, drainSweep, false, arcPaint)
+        }
 
-        // Hold confirmation progress border arc
+        // Inner hold-confirmation progress border arc while holding (~1s)
         val clampedHold = holdProgress.coerceIn(0f, 1f)
         if (clampedHold > 0.01f) {
+            val holdRadius = (arcRadius - strokePx * 1.45f).coerceAtLeast(1f)
+            holdArcRect.set(cx - holdRadius, cy - holdRadius, cx + holdRadius, cy + holdRadius)
             holdPaint.color = accentColor
-            canvas.drawArc(arcRect, -90f, 360f * clampedHold, false, holdPaint)
+            canvas.drawArc(holdArcRect, -90f, 360f * clampedHold, false, holdPaint)
         }
 
         // Selected duration label centered in the circle
