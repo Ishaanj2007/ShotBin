@@ -1,6 +1,10 @@
 package com.ishaan.shotbin
 
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.ishaan.shotbin.data.updates.ApkAssetSelector
 import com.ishaan.shotbin.data.updates.AppLinks
 import com.ishaan.shotbin.data.updates.AppLinksConfig
@@ -73,8 +77,8 @@ class UpdateSystemUnitTest {
     @Test
     fun `default AppLinks config represents published repository and valid developer identity`() {
         val config = AppLinks.defaultConfig
-        assertEquals("Ishaan", config.developerName)
-        assertEquals("Independent Developer", config.developerRoleLabel)
+        assertEquals("Ishaan Jadhav", config.developerName)
+        assertEquals("", config.developerRoleLabel)
         assertFalse(config.isDeveloperNamePlaceholder)
         assertTrue(config.isRepositoryPublished)
         assertTrue(config.isRepositoryConfigured)
@@ -315,11 +319,21 @@ class UpdateSystemUnitTest {
         }
     }
 
+    private class InMemoryPreferencesDataStore(
+        initial: Preferences = emptyPreferences()
+    ) : DataStore<Preferences> {
+        private val state = MutableStateFlow(initial)
+        override val data: Flow<Preferences> = state
+        override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+            val updated = transform(state.value)
+            state.value = updated
+            return updated
+        }
+    }
+
     private fun createTestPreferences(): Pair<UpdatePreferences, CoroutineScope> {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val file = File(tempFolder.newFolder(), "test_updates.preferences_pb")
-        val dataStore = PreferenceDataStoreFactory.create(scope = scope) { file }
-        return UpdatePreferences(dataStore) to scope
+        return UpdatePreferences(InMemoryPreferencesDataStore()) to scope
     }
 
     private fun publishedConfig(): AppLinksConfig = AppLinks.defaultConfig
