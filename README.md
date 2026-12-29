@@ -14,7 +14,7 @@
 
 ## Version
 
-**ShotBin 1.1.0** (`versionCode 2`)
+**ShotBin 1.2.0** (`versionCode 3`)
 
 ## Overview
 
@@ -25,7 +25,7 @@ ShotBin runs completely offline for screenshot management (network access is use
 ## Key Features
 
 - **Real-Time Screenshot Detection**: Persistent foreground MediaStore monitoring (`specialUse`) paired with WorkManager recovery detects new screenshots in the foreground or background.
-- **5-Second Floating Decision Popup**: Optional overlay prompt lets you act immediately with **Keep**, **Timer**, or **Delete** across the four classic layouts (*Minimal*, *Split View*, *Preview Focus*, *Bottom Dock*) — plus **Quick Ring**, an independent fifth style that floats **only** a single draggable circular ring (`1h`, `6h`, `12h`, `24h`; tap to cycle, hold ~1s to confirm). Choose what happens when the 5-second popup expires: automatically save the screenshot (**Keep**, the default) or schedule it using your default timer.
+- **5-Second Floating Decision Popup**: Optional overlay prompt lets you act immediately with **Keep**, **Timer**, or **Delete** across the four classic layouts (*Minimal*, *Split View*, *Preview Focus*, *Bottom Dock*) — plus **Quick Ring**, an independent fifth style that floats **only** a single draggable circular ring (`24h → 1h → 6h → 12h → SAVE → 24h`; first tap stops the clockwise 5-second countdown, hold ~1s on any duration to schedule immediately or hold on `SAVE` to keep permanently). Choose what happens when the 5-second popup expires: automatically save the screenshot (**Keep**, the default) or schedule it using your default timer.
 - **Notification Fallback**: When overlay permission isn't granted, ShotBin delivers interactive **Keep**, **Timer**, and **Delete** actions via notifications.
 - **Three-Duration Timer Presets & Custom Combinations**: Choose from four built-in 3-timer presets (*Quick Cleanup*, *Everyday*, *Extended*, *Long-Term*) or create custom 3-duration combinations in Settings. One-off **Custom** durations apply only to the current screenshot.
 - **Inbox, Saved & Trash Lifecycle**:
@@ -42,7 +42,7 @@ ShotBin runs completely offline for screenshot management (network access is use
 2. **Detect**: ShotBin's MediaStore observer detects the new image, waits for any in-flight `IS_PENDING` write to finish, and queues it cleanly.
 3. **Decide (5 seconds)**:
    - Tap **Keep** to move it to **Saved**.
-   - Tap **Timer** on the four classic layouts to schedule automatic expiry using your active 3-duration preset or a one-off custom duration — or, when using **Quick Ring**, tap the floating circle to cycle `1h`, `6h`, `12h`, or `24h` (defaults to `24h` per screenshot) and hold ~1s to confirm; the silent 5-second timeout applies your confirmed duration automatically (or keeps it safe if unconfirmed).
+   - Tap **Timer** on the four classic layouts to schedule automatic expiry using your active 3-duration preset or a one-off custom duration — or, when using **Quick Ring**, tap the floating circle to pause the 5-second clockwise countdown and cycle `24h → 1h → 6h → 12h → SAVE → 24h`, then hold ~1s on a duration to schedule it immediately (or hold on `SAVE` to keep it permanently).
    - Tap **Delete** to move it to Trash.
    - If you take no action before the 5-second countdown expires, ShotBin applies your **Popup Timeout Behaviour** setting (defaults to **Keep**; optionally **Apply Default Timer** to schedule expiry without immediate deletion). Explicitly dismissing the popup always keeps the screenshot safe.
 4. **Auto-Expire**: When a scheduled timer ends, ShotBin prompts/moves the expired screenshot to Trash according to your deletion settings.
