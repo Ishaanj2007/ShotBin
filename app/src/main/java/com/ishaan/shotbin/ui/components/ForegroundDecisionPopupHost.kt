@@ -1,6 +1,14 @@
 package com.ishaan.shotbin.ui.components
 
+import android.provider.Settings
 import android.util.Log
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -23,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.ishaan.shotbin.BuildConfig
@@ -66,6 +75,17 @@ fun ForegroundDecisionPopupHost(
     var customMinutes by remember(state.entity.mediaStoreId) { mutableIntStateOf(60) }
     var quickRingState by remember(state.entity.mediaStoreId) {
         mutableStateOf(QuickRingSelectionState.initial(state.entity.mediaStoreId))
+    }
+    var ringDismissedAfterConfirm by remember(state.entity.mediaStoreId) { mutableStateOf(false) }
+    val context = LocalContext.current
+    val reducedMotion = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) <= 0f
+        }.getOrDefault(false)
     }
 
     val themeConfig = state.themeConfig
@@ -136,33 +156,38 @@ fun ForegroundDecisionPopupHost(
     val renderPopupBody: @Composable () -> Unit = {
         if (activeStyle == OverlayLayoutStyle.QUICK_RING) {
             // Standalone floating circle only — NO Surface card, header, buttons, or countdown bar.
+            LaunchedEffect(state.entity.mediaStoreId) {
+                isVisible = true
+            }
+            val enterMs = if (reducedMotion) 0 else 210
+            val exitMs = if (reducedMotion) 0 else 120
             Box(
                 modifier = modifier
                     .fillMaxSize()
                     .padding(16.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .onGloballyPositioned { coords ->
-                            if (coords.size.width > 0 && coords.size.height > 0 && !isVisible) {
-                                isVisible = true
-                            }
-                        }
-                        .testTag("foreground_decision_popup")
+                AnimatedVisibility(
+                    visible = isVisible && !ringDismissedAfterConfirm,
+                    enter = fadeIn(tween(enterMs, easing = FastOutSlowInEasing)) +
+                        scaleIn(initialScale = 0.84f, animationSpec = tween(enterMs, easing = FastOutSlowInEasing)),
+                    exit = fadeOut(tween(exitMs, easing = FastOutSlowInEasing)) +
+                        scaleOut(targetScale = 0.88f, animationSpec = tween(exitMs, easing = FastOutSlowInEasing)),
+                    modifier = Modifier.testTag("foreground_decision_popup")
                 ) {
                     QuickRingOverlayContent(
                         itemKey = state.entity.mediaStoreId,
                         quickRingState = quickRingState,
                         countdownProgress = progress,
                         onQuickRingCycle = {
-                            if (quickRingState.mediaStoreId == state.entity.mediaStoreId) {
+                            if (!ringDismissedAfterConfirm && quickRingState.mediaStoreId == state.entity.mediaStoreId) {
                                 quickRingState = quickRingState.cycleNext()
                             }
                         },
                         onQuickRingConfirm = {
-                            if (quickRingState.mediaStoreId == state.entity.mediaStoreId) {
+                            if (!ringDismissedAfterConfirm && quickRingState.mediaStoreId == state.entity.mediaStoreId) {
                                 quickRingState = quickRingState.confirmCurrent()
+                                ringDismissedAfterConfirm = true
                             }
                         }
                     )
