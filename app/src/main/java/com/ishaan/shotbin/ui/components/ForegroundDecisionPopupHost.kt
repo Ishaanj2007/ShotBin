@@ -96,8 +96,17 @@ fun ForegroundDecisionPopupHost(
     }
 
     // Countdown key strictly excludes themeConfig and layoutStyle so live theme updates never reset it.
-    LaunchedEffect(state.entity.mediaStoreId, isVisible, showCustomEditor) {
-        if (!isVisible || showCustomEditor) return@LaunchedEffect
+    // For Quick Ring, entering manual mode or saving immediately cancels the 5-second auto-Keep countdown.
+    LaunchedEffect(
+        state.entity.mediaStoreId,
+        isVisible,
+        showCustomEditor,
+        quickRingState.isManualMode,
+        quickRingState.isSaved
+    ) {
+        if (!isVisible || showCustomEditor || quickRingState.isManualMode || quickRingState.isSaved) {
+            return@LaunchedEffect
+        }
         onVisible(state.entity.mediaStoreId)
         val totalMs = 5_000L
         val stepMs = 50L
@@ -107,18 +116,8 @@ fun ForegroundDecisionPopupHost(
             remainingMs = (remainingMs - stepMs).coerceAtLeast(0L)
             progress = remainingMs.toFloat() / totalMs.toFloat()
         }
-        val confirmed = if (activeStyle == OverlayLayoutStyle.QUICK_RING) {
-            quickRingState
-                .takeIf { it.mediaStoreId == state.entity.mediaStoreId }
-                ?.confirmedPreset
-        } else {
-            null
-        }
-        if (confirmed != null) {
-            onSelectTimer(state.entity.mediaStoreId, confirmed.durationMillis)
-        } else {
-            onTimeout(state.entity.mediaStoreId)
-        }
+        if (quickRingState.isManualMode || quickRingState.isSaved) return@LaunchedEffect
+        onTimeout(state.entity.mediaStoreId)
     }
 
     val content = remember(state.entity, state.timerChoicesMillis, state.defaultTimerMillis, state.selectedPresetName, state.queuePosition, state.queueTotal, state.timeoutBehaviour, activeStyle) {
@@ -178,16 +177,23 @@ fun ForegroundDecisionPopupHost(
                     QuickRingOverlayContent(
                         itemKey = state.entity.mediaStoreId,
                         quickRingState = quickRingState,
-                        countdownProgress = progress,
+                        countdownProgress = if (quickRingState.isManualMode) null else progress,
                         onQuickRingCycle = {
-                            if (!ringDismissedAfterConfirm && quickRingState.mediaStoreId == state.entity.mediaStoreId) {
+                            if (!ringDismissedAfterConfirm &&
+                                !quickRingState.isSaved &&
+                                quickRingState.mediaStoreId == state.entity.mediaStoreId
+                            ) {
                                 quickRingState = quickRingState.cycleNext()
                             }
                         },
                         onQuickRingConfirm = {
-                            if (!ringDismissedAfterConfirm && quickRingState.mediaStoreId == state.entity.mediaStoreId) {
-                                quickRingState = quickRingState.confirmCurrent()
+                            if (!ringDismissedAfterConfirm &&
+                                quickRingState.mediaStoreId == state.entity.mediaStoreId
+                            ) {
+                                val saved = quickRingState.tryExecuteSave() ?: return@QuickRingOverlayContent
+                                quickRingState = saved
                                 ringDismissedAfterConfirm = true
+                                onSelectTimer(state.entity.mediaStoreId, saved.selectedPreset.durationMillis)
                             }
                         }
                     )

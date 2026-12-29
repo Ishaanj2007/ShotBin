@@ -1926,22 +1926,39 @@ open class OverlayPopupController(
         }
 
         ringView.onCyclePreset = {
-            if (!actionCommitted && !visualDismissed && currentMediaId == entity.mediaStoreId) {
+            if (!actionCommitted &&
+                !visualDismissed &&
+                !quickRingState.isSaved &&
+                currentMediaId == entity.mediaStoreId
+            ) {
+                // First tap immediately stops/cancels the 5-second auto-Keep countdown (manual mode).
+                activeTimer?.cancel()
+                activeTimer = null
+                ringView.setCountdownVisible(false)
                 quickRingState = quickRingState.cycleNext()
                 ringView.bindState(
                     preset = quickRingState.selectedPreset,
-                    confirmed = quickRingState.isCurrentSelectionConfirmed
+                    confirmed = quickRingState.isCurrentSelectionConfirmed,
+                    saveSelected = quickRingState.isSaveSelected
                 )
             }
         }
         ringView.onConfirmPreset = {
-            if (!actionCommitted && !visualDismissed && currentMediaId == entity.mediaStoreId) {
-                quickRingState = quickRingState.confirmCurrent()
-                ringView.bindState(
-                    preset = quickRingState.selectedPreset,
-                    confirmed = quickRingState.isCurrentSelectionConfirmed
-                )
-                dismissVisualOnlyAfterConfirm()
+            if (!actionCommitted &&
+                !visualDismissed &&
+                currentMediaId == entity.mediaStoreId
+            ) {
+                val saved = quickRingState.tryExecuteSave()
+                if (saved != null) {
+                    quickRingState = saved
+                    commitAndDismiss {
+                        callbacks.onSelectTimer(
+                            mediaStoreId = entity.mediaStoreId,
+                            durationMillis = saved.selectedPreset.durationMillis,
+                            isCustomSelection = false
+                        )
+                    }
+                }
             }
         }
 
@@ -1962,24 +1979,12 @@ open class OverlayPopupController(
                             ringView.setCountdownProgress(millisUntilFinished.toFloat() / totalMs)
                         }
                         override fun onFinish() {
+                            if (actionCommitted || quickRingState.isManualMode || quickRingState.isSaved) {
+                                return
+                            }
                             ringView.setCountdownProgress(0f)
-                            if (visualDismissed) {
-                                finalizeActionOnce()
-                            } else {
-                                val confirmed = quickRingState
-                                    .takeIf { it.mediaStoreId == entity.mediaStoreId }
-                                    ?.confirmedPreset
-                                commitAndDismiss {
-                                    if (confirmed != null) {
-                                        callbacks.onSelectTimer(
-                                            mediaStoreId = entity.mediaStoreId,
-                                            durationMillis = confirmed.durationMillis,
-                                            isCustomSelection = false
-                                        )
-                                    } else {
-                                        callbacks.onPopupTimeout(entity.mediaStoreId)
-                                    }
-                                }
+                            commitAndDismiss {
+                                callbacks.onPopupTimeout(entity.mediaStoreId)
                             }
                         }
                     }.start()

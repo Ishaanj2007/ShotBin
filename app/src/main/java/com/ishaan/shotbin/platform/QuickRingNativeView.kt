@@ -51,6 +51,8 @@ internal class QuickRingNativeView(
 
     private var currentPreset: QuickRingPreset = QuickRingPresets.defaultPreset
     private var isConfirmed: Boolean = false
+    private var isSaveSelected: Boolean = false
+    private var countdownVisible: Boolean = true
     private var holdProgress: Float = 0f
     private var countdownProgress: Float = 1f
     private var animatedPresetFraction: Float = computePresetFraction(QuickRingPresets.defaultPreset)
@@ -103,14 +105,20 @@ internal class QuickRingNativeView(
     private val bloomPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
     }
+    private val durationTextSizePx = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_SP,
+        13f,
+        context.resources.displayMetrics
+    )
+    private val saveTextSizePx = TypedValue.applyDimension(
+        TypedValue.COMPLEX_UNIT_SP,
+        11f,
+        context.resources.displayMetrics
+    )
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.DEFAULT_BOLD
-        textSize = TypedValue.applyDimension(
-            TypedValue.COMPLEX_UNIT_SP,
-            13f,
-            context.resources.displayMetrics
-        )
+        textSize = durationTextSizePx
     }
 
     private var downRawX = 0f
@@ -121,7 +129,7 @@ internal class QuickRingNativeView(
 
     private val holdTickRunnable = object : Runnable {
         override fun run() {
-            if (!isAttachedToWindow || isDragging || confirmedDuringGesture || cancelledDuringGesture) return
+            if (!isAttachedToWindow || !isSaveSelected || isDragging || confirmedDuringGesture || cancelledDuringGesture) return
             val outcome = gestureMachine.onAdvance(16L)
             holdProgress = gestureMachine.holdProgress
             if (outcome == QuickRingGestureStateMachine.Outcome.HOLD_CONFIRM) {
@@ -144,11 +152,16 @@ internal class QuickRingNativeView(
         updateContentDescription()
     }
 
-    fun bindState(preset: QuickRingPreset, confirmed: Boolean) {
+    fun bindState(
+        preset: QuickRingPreset,
+        confirmed: Boolean,
+        saveSelected: Boolean = false
+    ) {
         val targetFraction = computePresetFraction(preset)
         val changedPreset = currentPreset.id != preset.id
         currentPreset = preset
         isConfirmed = confirmed
+        isSaveSelected = saveSelected
         updateContentDescription()
         if (changedPreset && isAttachedToWindow) {
             presetAnimator?.cancel()
@@ -167,6 +180,12 @@ internal class QuickRingNativeView(
             animatedPresetFraction = targetFraction
             invalidate()
         }
+    }
+
+    fun setCountdownVisible(visible: Boolean) {
+        if (countdownVisible == visible) return
+        countdownVisible = visible
+        invalidate()
     }
 
     fun setCountdownProgress(progress: Float) {
@@ -238,10 +257,12 @@ internal class QuickRingNativeView(
     }
 
     private fun updateContentDescription() {
-        contentDescription = if (isConfirmed) {
+        contentDescription = if (isSaveSelected) {
+            "Save with ${currentPreset.displayLabel} timer. Tap for 1h, hold to save, drag to move."
+        } else if (isConfirmed) {
             "Quick Ring ${currentPreset.displayLabel}, confirmed. Drag to move."
         } else {
-            "Quick Ring ${currentPreset.displayLabel}. Tap to cycle, hold to confirm, drag to move."
+            "Quick Ring ${currentPreset.displayLabel}. Tap to cycle, drag to move."
         }
     }
 
@@ -277,8 +298,8 @@ internal class QuickRingNativeView(
         discStrokePaint.color = discStrokeColor
         canvas.drawCircle(cx, cy, discRadius, discStrokePaint)
 
-        if (isConfirmed) {
-            fillPaint.color = confirmedFillColor
+        if (isConfirmed || isSaveSelected) {
+            fillPaint.color = if (isSaveSelected) withAlpha(confirmedFillColor, 235) else confirmedFillColor
             canvas.drawCircle(cx, cy, (effectiveSize - strokePx * 1.4f) / 2f, fillPaint)
         }
 
@@ -286,27 +307,35 @@ internal class QuickRingNativeView(
         trackPaint.color = trackColor
         canvas.drawArc(arcRect, 0f, 360f, false, trackPaint)
 
-        // Outer 5-second auto-Keep ring draining smoothly clockwise from full (1f) to empty (0f)
-        val (drainStart, drainSweep) = computeClockwiseDrainArc(countdownProgress)
-        if (drainSweep > 0.5f) {
-            arcPaint.color = if (isConfirmed) accentColor else withAlpha(accentColor, 225)
-            canvas.drawArc(arcRect, drainStart, drainSweep, false, arcPaint)
+        if (isSaveSelected) {
+            // Solid accent ring clearly distinguishes SAVE as an action rather than a duration
+            arcPaint.color = accentColor
+            canvas.drawArc(arcRect, 0f, 360f, false, arcPaint)
+        } else if (countdownVisible) {
+            // Outer 5-second auto-Keep ring draining smoothly clockwise from full (1f) to empty (0f)
+            val (drainStart, drainSweep) = computeClockwiseDrainArc(countdownProgress)
+            if (drainSweep > 0.5f) {
+                arcPaint.color = if (isConfirmed) accentColor else withAlpha(accentColor, 225)
+                canvas.drawArc(arcRect, drainStart, drainSweep, false, arcPaint)
+            }
         }
 
-        // Inner hold-confirmation progress border arc while holding (~1s)
+        // Inner hold-to-save progress border arc while holding SAVE (~1s)
         val clampedHold = holdProgress.coerceIn(0f, 1f)
-        if (clampedHold > 0.01f) {
+        if (isSaveSelected && clampedHold > 0.01f) {
             val holdRadius = (arcRadius - strokePx * 1.45f).coerceAtLeast(1f)
             holdArcRect.set(cx - holdRadius, cy - holdRadius, cx + holdRadius, cy + holdRadius)
             holdPaint.color = accentColor
             canvas.drawArc(holdArcRect, -90f, 360f * clampedHold, false, holdPaint)
         }
 
-        // Selected duration label centered in the circle
-        textPaint.color = if (isConfirmed) confirmedTextColor else normalTextColor
+        // Selected duration or SAVE label centered in the circle
+        textPaint.color = if (isConfirmed || isSaveSelected) confirmedTextColor else normalTextColor
+        textPaint.textSize = if (isSaveSelected) saveTextSizePx else durationTextSizePx
         val fm = textPaint.fontMetrics
         val baseline = cy - (fm.ascent + fm.descent) / 2f
-        canvas.drawText(currentPreset.displayLabel, cx, baseline, textPaint)
+        val centerText = if (isSaveSelected) QuickRingPresets.SAVE_LABEL else currentPreset.displayLabel
+        canvas.drawText(centerText, cx, baseline, textPaint)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -323,7 +352,9 @@ internal class QuickRingNativeView(
                 holdProgress = 0f
                 gestureMachine.onPointerDown()
                 ringHandler.removeCallbacks(holdTickRunnable)
-                ringHandler.postDelayed(holdTickRunnable, 16L)
+                if (isSaveSelected) {
+                    ringHandler.postDelayed(holdTickRunnable, 16L)
+                }
                 invalidate()
                 return true
             }

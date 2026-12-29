@@ -158,6 +158,8 @@ fun QuickRing(
     holdDurationMillis: Long = QuickRingPresets.HOLD_CONFIRM_DURATION_MILLIS,
     externalHoldProgress: Float? = null,
     countdownProgress: Float? = null,
+    isSaveSelected: Boolean = false,
+    holdToConfirmEnabled: Boolean = true,
     onHoldStateChange: (Boolean) -> Unit = {}
 ) {
     val currentOnCycle by rememberUpdatedState(onCyclePreset)
@@ -227,11 +229,13 @@ fun QuickRing(
     val trackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
     val accentColor = MaterialTheme.colorScheme.primary
     val confirmedFill = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
-    val labelColor = if (isConfirmed) {
+    val labelColor = if (isConfirmed || isSaveSelected) {
         MaterialTheme.colorScheme.onPrimaryContainer
     } else {
         MaterialTheme.colorScheme.onSurface
     }
+    val displayText = if (isSaveSelected) QuickRingPresets.SAVE_LABEL else selectedPreset.displayLabel
+    val displayFontSize = if (isSaveSelected) 11.sp else 12.sp
 
     Box(
         contentAlignment = Alignment.Center,
@@ -240,24 +244,34 @@ fun QuickRing(
             .testTag("quick_ring")
             .semantics(mergeDescendants = true) {
                 role = Role.Button
-                contentDescription = "Expiry timer ${selectedPreset.displayLabel}"
-                stateDescription = if (isConfirmed) {
+                contentDescription = if (isSaveSelected) {
+                    "Save with ${selectedPreset.displayLabel} timer"
+                } else {
+                    "Expiry timer ${selectedPreset.displayLabel}"
+                }
+                stateDescription = if (isSaveSelected) {
+                    "Save selected. Tap for 1h, hold to save with ${selectedPreset.displayLabel}."
+                } else if (isConfirmed) {
                     "Confirmed ${selectedPreset.displayLabel}"
                 } else {
-                    "Selected ${selectedPreset.displayLabel}. Tap to cycle, hold to confirm."
+                    "Selected ${selectedPreset.displayLabel}. Tap to cycle."
                 }
-                onClick(label = "Next expiry preset") {
+                onClick(label = "Next option") {
                     currentOnCycle()
                     true
                 }
-                customActions = listOf(
-                    CustomAccessibilityAction(label = "Confirm ${selectedPreset.displayLabel}") {
-                        currentOnConfirm()
-                        true
-                    }
-                )
+                customActions = if (holdToConfirmEnabled) {
+                    listOf(
+                        CustomAccessibilityAction(label = "Save with ${selectedPreset.displayLabel}") {
+                            currentOnConfirm()
+                            true
+                        }
+                    )
+                } else {
+                    emptyList()
+                }
             }
-            .pointerInput(itemKey, holdDurationMillis) {
+            .pointerInput(itemKey, holdDurationMillis, holdToConfirmEnabled) {
                 val slopPx = viewConfiguration.touchSlop
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -266,37 +280,39 @@ fun QuickRing(
 
                     holdJob?.cancel()
                     gestureMachine.onPointerDown()
-                    isHolding = true
-                    currentOnHoldStateChange(true)
+                    isHolding = holdToConfirmEnabled
+                    if (holdToConfirmEnabled) currentOnHoldStateChange(true)
                     internalHoldProgress = 0f
 
                     var confirmedDuringGesture = false
                     var cancelledDuringGesture = false
 
-                    val stepMs = 16L
-                    val gestureItemKey = itemKey
-                    holdJob = scope.launch {
-                        while (true) {
-                            delay(stepMs)
-                            if (gestureItemKey != itemKey) break
-                            val outcome = gestureMachine.onAdvance(stepMs)
-                            internalHoldProgress = gestureMachine.holdProgress
-                            if (outcome == QuickRingGestureStateMachine.Outcome.HOLD_CONFIRM) {
-                                if (gestureItemKey != itemKey || cancelledDuringGesture) break
-                                confirmedDuringGesture = true
-                                internalHoldProgress = 1f
-                                view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
-                                bloomJob?.cancel()
-                                bloomJob = scope.launch {
-                                    bloomProgress.snapTo(0f)
-                                    bloomProgress.animateTo(
-                                        targetValue = 1f,
-                                        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing)
-                                    )
-                                    bloomProgress.snapTo(0f)
+                    if (holdToConfirmEnabled) {
+                        val stepMs = 16L
+                        val gestureItemKey = itemKey
+                        holdJob = scope.launch {
+                            while (true) {
+                                delay(stepMs)
+                                if (gestureItemKey != itemKey) break
+                                val outcome = gestureMachine.onAdvance(stepMs)
+                                internalHoldProgress = gestureMachine.holdProgress
+                                if (outcome == QuickRingGestureStateMachine.Outcome.HOLD_CONFIRM) {
+                                    if (gestureItemKey != itemKey || cancelledDuringGesture) break
+                                    confirmedDuringGesture = true
+                                    internalHoldProgress = 1f
+                                    view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
+                                    bloomJob?.cancel()
+                                    bloomJob = scope.launch {
+                                        bloomProgress.snapTo(0f)
+                                        bloomProgress.animateTo(
+                                            targetValue = 1f,
+                                            animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing)
+                                        )
+                                        bloomProgress.snapTo(0f)
+                                    }
+                                    currentOnConfirm()
+                                    break
                                 }
-                                currentOnConfirm()
-                                break
                             }
                         }
                     }
@@ -352,9 +368,9 @@ fun QuickRing(
             val arcSize = Size(size.width - strokePx, size.height - strokePx)
             val topLeft = Offset(inset, inset)
 
-            if (isConfirmed) {
+            if (isConfirmed || isSaveSelected) {
                 drawCircle(
-                    color = confirmedFill,
+                    color = confirmedFill.copy(alpha = if (isSaveSelected) 0.92f else 0.6f),
                     radius = (size.minDimension - strokePx * 1.4f) / 2f
                 )
             }
@@ -369,7 +385,18 @@ fun QuickRing(
                 style = Stroke(width = strokePx, cap = StrokeCap.Round)
             )
 
-            if (countdownProgress != null) {
+            if (isSaveSelected) {
+                // Solid accent ring clearly identifies SAVE as an actionable confirm step.
+                drawArc(
+                    color = accentColor,
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                )
+            } else if (countdownProgress != null) {
                 // Outer 5-second auto-Keep ring draining smoothly clockwise.
                 val (drainStart, drainSweep) = computeClockwiseDrainArc(animatedCountdownProgress)
                 if (drainSweep > 0.5f) {
@@ -427,7 +454,7 @@ fun QuickRing(
         }
 
         AnimatedContent(
-            targetState = selectedPreset.displayLabel,
+            targetState = displayText,
             transitionSpec = {
                 (fadeIn(animationSpec = tween(150)) + scaleIn(initialScale = 0.86f, animationSpec = tween(150)))
                     .togetherWith(
@@ -439,7 +466,7 @@ fun QuickRing(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium.copy(
-                    fontSize = 12.sp,
+                    fontSize = displayFontSize,
                     fontWeight = FontWeight.Bold
                 ),
                 color = labelColor,
