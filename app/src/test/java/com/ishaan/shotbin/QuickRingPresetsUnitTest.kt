@@ -34,59 +34,86 @@ class QuickRingPresetsUnitTest {
     }
 
     @Test
-    fun `nextPreset cycles through all four and wraps from 24h back to 1h`() {
-        val p24 = QuickRingPresets.defaultPreset
-        val p1 = QuickRingPresets.nextPreset(p24)
-        val p6 = QuickRingPresets.nextPreset(p1)
-        val p12 = QuickRingPresets.nextPreset(p6)
-        val wrapped = QuickRingPresets.nextPreset(p12)
-
-        assertEquals("1h", p1.id)
-        assertEquals("6h", p6.id)
-        assertEquals("12h", p12.id)
-        assertEquals("24h", wrapped.id)
-    }
-
-    @Test
-    fun `selection state distinguishes preview cycling from hold confirmation`() {
+    fun `cycleNext enters manual mode and cycles 1h - 6h - 12h - 24h - SAVE - 1h`() {
         val initial = QuickRingSelectionState.initial(mediaStoreId = 100L)
-        assertEquals("24h", initial.selectedPreset.id)
-        assertNull(initial.confirmedPreset)
-        assertFalse(initial.isCurrentSelectionConfirmed)
+        assertEquals("24h", initial.displayLabel)
+        assertFalse(initial.isManualMode)
+        assertFalse(initial.isSaveSelected)
+        assertFalse(initial.isSaved)
 
-        val cycled = initial.cycleNext().cycleNext() // 24h -> 1h -> 6h
-        assertEquals("6h", cycled.selectedPreset.id)
-        assertNull(cycled.confirmedPreset)
-        assertFalse(cycled.isCurrentSelectionConfirmed)
+        // First tap enters manual mode and moves 24h -> SAVE (retaining 24h as selectedPreset)
+        val step1 = initial.cycleNext()
+        assertTrue(step1.isManualMode)
+        assertTrue(step1.isSaveSelected)
+        assertEquals("SAVE", step1.displayLabel)
+        assertEquals("24h", step1.selectedPreset.id)
+        assertFalse(step1.isSaved)
 
-        val confirmed = cycled.confirmCurrent()
-        assertNotNull(confirmed.confirmedPreset)
-        assertEquals("6h", confirmed.confirmedPreset?.id)
-        assertTrue(confirmed.isCurrentSelectionConfirmed)
+        // Tapping SAVE does NOT save; wraps back to 1h
+        val step2 = step1.cycleNext()
+        assertTrue(step2.isManualMode)
+        assertFalse(step2.isSaveSelected)
+        assertEquals("1h", step2.displayLabel)
+        assertFalse(step2.isSaved)
 
-        // Cycling after confirmation un-matches current confirmation until held again
-        val cycledAgain = confirmed.cycleNext()
-        assertEquals("12h", cycledAgain.selectedPreset.id)
-        assertEquals("6h", cycledAgain.confirmedPreset?.id)
-        assertFalse(cycledAgain.isCurrentSelectionConfirmed)
+        val step3 = step2.cycleNext()
+        assertEquals("6h", step3.displayLabel)
+
+        val step4 = step3.cycleNext()
+        assertEquals("12h", step4.displayLabel)
+
+        val step5 = step4.cycleNext()
+        assertEquals("24h", step5.displayLabel)
+
+        val step6 = step5.cycleNext()
+        assertTrue(step6.isSaveSelected)
+        assertEquals("SAVE", step6.displayLabel)
+        assertEquals("24h", step6.selectedPreset.id)
     }
 
     @Test
-    fun `resetForScreenshot resets to 24h and clears confirmation when active id changes`() {
-        val shotA = QuickRingSelectionState.initial(1L).cycleNext().confirmCurrent()
-        assertEquals("1h", shotA.selectedPreset.id)
-        assertEquals("1h", shotA.confirmedPreset?.id)
+    fun `tryExecuteSave succeeds only when SAVE is selected and prevents duplicate saves`() {
+        val initial = QuickRingSelectionState.initial(mediaStoreId = 10L)
+        // Holding on duration preset (24h) must NOT save
+        assertNull(initial.tryExecuteSave())
+
+        val on1h = initial.cycleNext().cycleNext() // 24h -> SAVE -> 1h
+        assertEquals("1h", on1h.selectedPreset.id)
+        assertNull(on1h.tryExecuteSave())
+
+        // Reach SAVE (with 24h retained as selectedPreset)
+        val onSave = initial.cycleNext()
+        assertTrue(onSave.isSaveSelected)
+        val saved = onSave.tryExecuteSave()
+        assertNotNull(saved)
+        assertTrue(saved!!.isSaved)
+        assertEquals("24h", saved.selectedPreset.id)
+
+        // Second save attempt is rejected (no duplicate Keep/expiry jobs)
+        assertNull(saved.tryExecuteSave())
+
+        // Further taps after saving do not mutate state
+        assertEquals(saved, saved.cycleNext())
+    }
+
+    @Test
+    fun `resetForScreenshot clears manual mode, SAVE selection, and saved state for new screenshot`() {
+        val savedA = QuickRingSelectionState.initial(1L).cycleNext().tryExecuteSave()!!
+        assertTrue(savedA.isManualMode)
+        assertTrue(savedA.isSaveSelected)
+        assertTrue(savedA.isSaved)
 
         // Same screenshot preserves state
-        val sameShot = shotA.resetForScreenshot(1L)
-        assertEquals("1h", sameShot.selectedPreset.id)
-        assertEquals("1h", sameShot.confirmedPreset?.id)
+        assertEquals(savedA, savedA.resetForScreenshot(1L))
 
-        // New screenshot resets strictly to 24h and clears confirmation
-        val shotB = shotA.resetForScreenshot(2L)
-        assertEquals(2L, shotB.mediaStoreId)
-        assertEquals("24h", shotB.selectedPreset.id)
-        assertNull(shotB.confirmedPreset)
-        assertFalse(shotB.isCurrentSelectionConfirmed)
+        // New screenshot resets strictly to 24h, auto-Keep mode, not SAVE, not saved
+        val freshB = savedA.resetForScreenshot(2L)
+        assertEquals(2L, freshB.mediaStoreId)
+        assertEquals("24h", freshB.selectedPreset.id)
+        assertFalse(freshB.isManualMode)
+        assertFalse(freshB.isSaveSelected)
+        assertFalse(freshB.isHolding)
+        assertFalse(freshB.isSaved)
+        assertNull(freshB.confirmedPreset)
     }
 }

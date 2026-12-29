@@ -75,20 +75,22 @@ class QuickRingGestureAndLifecycleUnitTest {
     }
 
     @Test
-    fun `short tap cycles through all four presets and wraps from 24h back to 1h`() {
+    fun `short tap cycles through all four presets and SAVE without saving`() {
         val machine = QuickRingGestureStateMachine(QuickRingPresets.HOLD_CONFIRM_DURATION_MILLIS)
         var state = QuickRingSelectionState.initial(mediaStoreId = 10L)
-        val seen = mutableListOf(state.selectedPreset.id)
+        val seen = mutableListOf(state.displayLabel)
 
-        repeat(4) {
+        repeat(5) {
             machine.onPointerDown()
             assertEquals(QuickRingGestureStateMachine.Outcome.NONE, machine.onAdvance(120L))
             assertEquals(QuickRingGestureStateMachine.Outcome.TAP_CYCLE, machine.onPointerUp())
             state = state.cycleNext()
-            seen.add(state.selectedPreset.id)
+            seen.add(state.displayLabel)
         }
 
-        assertEquals(listOf("24h", "1h", "6h", "12h", "24h"), seen)
+        assertEquals(listOf("24h", "SAVE", "1h", "6h", "12h", "24h"), seen)
+        assertTrue(state.isManualMode)
+        assertFalse(state.isSaved)
         assertNull(state.confirmedPreset)
     }
 
@@ -167,8 +169,9 @@ class QuickRingGestureAndLifecycleUnitTest {
         val detected = engine.onNewScreenshotDetected(candidate, queueForDecisionPopup = true)
         assertTrue(detected is DetectionResult.NewlyTracked)
 
-        // Tap twice (24h -> 1h -> 6h) and hold to confirm
+        // Tap three times (24h -> SAVE -> 1h -> 6h) and hold to confirm
         val confirmedState = QuickRingSelectionState.initial(42L)
+            .cycleNext()
             .cycleNext()
             .cycleNext()
             .confirmCurrent()
@@ -252,21 +255,24 @@ class QuickRingGestureAndLifecycleUnitTest {
         val machine = QuickRingGestureStateMachine(holdThresholdMillis = 1_000L)
         var state = QuickRingSelectionState.initial(99L)
 
-        // Rapid taps cycle cleanly without confirming
+        // Rapid taps cycle cleanly through 24h -> SAVE -> 1h -> 6h -> 12h -> 24h -> SAVE
         repeat(6) {
             machine.onPointerDown()
             assertEquals(QuickRingGestureStateMachine.Outcome.NONE, machine.onAdvance(80L))
             assertEquals(QuickRingGestureStateMachine.Outcome.TAP_CYCLE, machine.onPointerUp())
             state = state.cycleNext()
         }
-        assertNull(state.confirmedPreset)
-        assertEquals("6h", state.selectedPreset.id) // 6 taps from 24h: 1h, 6h, 12h, 24h, 1h, 6h
+        assertTrue(state.isManualMode)
+        assertTrue(state.isSaveSelected)
+        assertFalse(state.isSaved)
+        assertEquals("SAVE", state.displayLabel)
+        assertEquals("24h", state.selectedPreset.id)
 
-        // Interrupted hold resets cleanly
+        // Interrupted hold resets cleanly without saving
         machine.onPointerDown()
         assertEquals(QuickRingGestureStateMachine.Outcome.NONE, machine.onAdvance(600L))
         machine.onCancel()
         assertEquals(0f, machine.holdProgress, 0.001f)
-        assertNull(state.confirmedPreset)
+        assertFalse(state.isSaved)
     }
 }
