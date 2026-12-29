@@ -300,9 +300,6 @@ open class OverlayPopupController(
     @Volatile
     private var liveThemeApplier: ((OverlayPopupPalette) -> Unit)? = null
 
-    @Volatile
-    private var pendingQuickRingFinalizer: (() -> Unit)? = null
-
     private fun animatorDurationScale(): Float = runCatching {
         Settings.Global.getFloat(
             context.contentResolver,
@@ -1778,88 +1775,20 @@ open class OverlayPopupController(
     ): View {
         var quickRingState = QuickRingSelectionState.initial(entity.mediaStoreId)
         var actionCommitted = false
-        var visualDismissed = false
         var startParamX = params.x
         var startParamY = params.y
         val sizePx = dp(72)
 
         lateinit var ringView: QuickRingNativeView
 
-        fun finalizeActionOnce() {
-            if (actionCommitted) return
-            actionCommitted = true
-            pendingQuickRingFinalizer = null
-            activeTimer?.cancel()
-            activeTimer = null
-            val confirmed = quickRingState
-                .takeIf { it.mediaStoreId == entity.mediaStoreId }
-                ?.confirmedPreset
-            if (confirmed != null) {
-                callbacks.onSelectTimer(
-                    mediaStoreId = entity.mediaStoreId,
-                    durationMillis = confirmed.durationMillis,
-                    isCustomSelection = false
-                )
-            } else {
-                callbacks.onPopupTimeout(entity.mediaStoreId)
-            }
-        }
-
-        fun dismissVisualOnlyAfterConfirm() {
-            if (visualDismissed || actionCommitted) return
-            visualDismissed = true
-            pendingQuickRingFinalizer = { finalizeActionOnce() }
-            ringView.isEnabled = false
-
-            // Detach visible window quickly (~120ms) while preserving activeTimer to its original 5s deadline.
-            val targetView = ringView
-            if (currentView === targetView) {
-                currentView = null
-                currentParams = null
-                currentMediaId = null
-                liveThemeApplier = null
-            }
-
-            val exitMs = scaledDuration(120L)
-            if (exitMs == 0L) {
-                targetView.cancelForDismissOrSwitch()
-                runCatching { windowManager.removeView(targetView) }
-                return
-            }
-
-            var removed = false
-            fun finishRemove() {
-                if (removed) return
-                removed = true
-                targetView.cancelForDismissOrSwitch()
-                runCatching { windowManager.removeView(targetView) }
-            }
-            targetView.animate()
-                .alpha(0f)
-                .scaleX(0.88f)
-                .scaleY(0.88f)
-                .setDuration(exitMs)
-                .setListener(object : android.animation.AnimatorListenerAdapter() {
-                    override fun onAnimationEnd(animation: android.animation.Animator) = finishRemove()
-                    override fun onAnimationCancel(animation: android.animation.Animator) = finishRemove()
-                })
-                .start()
-        }
-
         fun commitAndDismiss(action: () -> Unit) {
             if (actionCommitted) return
             actionCommitted = true
-            pendingQuickRingFinalizer = null
             ringView.cancelForDismissOrSwitch()
             activeTimer?.cancel()
             activeTimer = null
-            if (visualDismissed) {
+            animateOutAndRemove(ringView, exitDurationMs = 120L, endScale = 0.88f) {
                 action()
-            } else {
-                visualDismissed = true
-                animateOutAndRemove(ringView, exitDurationMs = 120L, endScale = 0.88f) {
-                    action()
-                }
             }
         }
 
@@ -1928,7 +1857,6 @@ open class OverlayPopupController(
 
         ringView.onCyclePreset = {
             if (!actionCommitted &&
-                !visualDismissed &&
                 !quickRingState.isSaved &&
                 currentMediaId == entity.mediaStoreId
             ) {
@@ -1946,7 +1874,6 @@ open class OverlayPopupController(
         }
         ringView.onConfirmPreset = {
             if (!actionCommitted &&
-                !visualDismissed &&
                 currentMediaId == entity.mediaStoreId
             ) {
                 val result = quickRingState.tryExecuteHoldAction()
@@ -2001,12 +1928,10 @@ open class OverlayPopupController(
 
             override fun onViewDetachedFromWindow(v: View) {
                 ringView.cancelForDismissOrSwitch()
-                if (!visualDismissed) {
-                    activeTimer?.cancel()
-                    activeTimer = null
-                    if (!actionCommitted) {
-                        callbacks.onHostRemovedWithoutDecision(entity.mediaStoreId)
-                    }
+                activeTimer?.cancel()
+                activeTimer = null
+                if (!actionCommitted) {
+                    callbacks.onHostRemovedWithoutDecision(entity.mediaStoreId)
                 }
             }
         })
@@ -2125,11 +2050,6 @@ open class OverlayPopupController(
     }
 
     private fun removeCurrentViewImmediately() {
-        val pending = pendingQuickRingFinalizer
-        pendingQuickRingFinalizer = null
-        if (pending != null) {
-            pending()
-        }
         activeTimer?.cancel()
         activeTimer = null
         timerPausedForSelection = false
