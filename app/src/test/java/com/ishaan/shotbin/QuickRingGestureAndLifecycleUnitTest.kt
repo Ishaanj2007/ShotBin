@@ -13,6 +13,7 @@ import com.ishaan.shotbin.domain.ScreenshotLifecycleEngine
 import com.ishaan.shotbin.domain.ScreenshotStore
 import com.ishaan.shotbin.domain.ShotBinClock
 import com.ishaan.shotbin.ui.components.overlay.QuickRingGestureStateMachine
+import com.ishaan.shotbin.ui.components.overlay.computeClockwiseDrainArc
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -217,5 +218,55 @@ class QuickRingGestureAndLifecycleUnitTest {
         assertEquals(LifecycleState.KEPT, kept?.lifecycleState)
         assertNull(kept?.timerDurationMillis)
         assertTrue(scheduler.scheduled.isEmpty())
+    }
+
+    @Test
+    fun `computeClockwiseDrainArc drains smoothly clockwise from 12 oclock to empty`() {
+        val (s1, w1) = computeClockwiseDrainArc(1f)
+        assertEquals(-90f, s1, 0.001f)
+        assertEquals(360f, w1, 0.001f)
+
+        val (s75, w75) = computeClockwiseDrainArc(0.75f)
+        assertEquals(0f, s75, 0.001f)
+        assertEquals(270f, w75, 0.001f)
+
+        val (s50, w50) = computeClockwiseDrainArc(0.5f)
+        assertEquals(90f, s50, 0.001f)
+        assertEquals(180f, w50, 0.001f)
+
+        val (s25, w25) = computeClockwiseDrainArc(0.25f)
+        assertEquals(180f, s25, 0.001f)
+        assertEquals(90f, w25, 0.001f)
+
+        val (s0, w0) = computeClockwiseDrainArc(0f)
+        assertEquals(270f, s0, 0.001f)
+        assertEquals(0f, w0, 0.001f)
+
+        // Clamping out-of-range inputs
+        assertEquals(computeClockwiseDrainArc(0f), computeClockwiseDrainArc(-0.5f))
+        assertEquals(computeClockwiseDrainArc(1f), computeClockwiseDrainArc(1.5f))
+    }
+
+    @Test
+    fun `rapid taps and interrupted hold emit no duplicate confirmations or stale state`() {
+        val machine = QuickRingGestureStateMachine(holdThresholdMillis = 1_000L)
+        var state = QuickRingSelectionState.initial(99L)
+
+        // Rapid taps cycle cleanly without confirming
+        repeat(6) {
+            machine.onPointerDown()
+            assertEquals(QuickRingGestureStateMachine.Outcome.NONE, machine.onAdvance(80L))
+            assertEquals(QuickRingGestureStateMachine.Outcome.TAP_CYCLE, machine.onPointerUp())
+            state = state.cycleNext()
+        }
+        assertNull(state.confirmedPreset)
+        assertEquals("6h", state.selectedPreset.id) // 6 taps from 24h: 1h, 6h, 12h, 24h, 1h, 6h
+
+        // Interrupted hold resets cleanly
+        machine.onPointerDown()
+        assertEquals(QuickRingGestureStateMachine.Outcome.NONE, machine.onAdvance(600L))
+        machine.onCancel()
+        assertEquals(0f, machine.holdProgress, 0.001f)
+        assertNull(state.confirmedPreset)
     }
 }
