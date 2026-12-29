@@ -1,5 +1,6 @@
 package com.ishaan.shotbin
 
+import com.ishaan.shotbin.data.preferences.QuickRingHoldAction
 import com.ishaan.shotbin.data.preferences.QuickRingPresets
 import com.ishaan.shotbin.data.preferences.QuickRingSelectionState
 import com.ishaan.shotbin.data.preferences.TimerPresets
@@ -34,71 +35,86 @@ class QuickRingPresetsUnitTest {
     }
 
     @Test
-    fun `cycleNext enters manual mode and cycles 1h - 6h - 12h - 24h - SAVE - 1h`() {
+    fun `cycleNext starts at 24h, goes to 1h on first tap, and places SAVE at the end`() {
         val initial = QuickRingSelectionState.initial(mediaStoreId = 100L)
         assertEquals("24h", initial.displayLabel)
         assertFalse(initial.isManualMode)
         assertFalse(initial.isSaveSelected)
         assertFalse(initial.isSaved)
 
-        // First tap enters manual mode and moves 24h -> SAVE (retaining 24h as selectedPreset)
+        // First tap cancels auto-Keep and advances 24h -> 1h (NOT SAVE)
         val step1 = initial.cycleNext()
         assertTrue(step1.isManualMode)
-        assertTrue(step1.isSaveSelected)
-        assertEquals("SAVE", step1.displayLabel)
-        assertEquals("24h", step1.selectedPreset.id)
-        assertFalse(step1.isSaved)
+        assertFalse(step1.isSaveSelected)
+        assertEquals("1h", step1.displayLabel)
 
-        // Tapping SAVE does NOT save; wraps back to 1h
         val step2 = step1.cycleNext()
-        assertTrue(step2.isManualMode)
+        assertEquals("6h", step2.displayLabel)
         assertFalse(step2.isSaveSelected)
-        assertEquals("1h", step2.displayLabel)
-        assertFalse(step2.isSaved)
 
         val step3 = step2.cycleNext()
-        assertEquals("6h", step3.displayLabel)
+        assertEquals("12h", step3.displayLabel)
+        assertFalse(step3.isSaveSelected)
 
         val step4 = step3.cycleNext()
-        assertEquals("12h", step4.displayLabel)
+        assertTrue(step4.isManualMode)
+        assertTrue(step4.isSaveSelected)
+        assertEquals("SAVE", step4.displayLabel)
+        assertFalse(step4.isSaved)
 
+        // Tapping SAVE wraps back to 24h without saving
         val step5 = step4.cycleNext()
+        assertTrue(step5.isManualMode)
+        assertFalse(step5.isSaveSelected)
         assertEquals("24h", step5.displayLabel)
-
-        val step6 = step5.cycleNext()
-        assertTrue(step6.isSaveSelected)
-        assertEquals("SAVE", step6.displayLabel)
-        assertEquals("24h", step6.selectedPreset.id)
+        assertFalse(step5.isSaved)
     }
 
     @Test
-    fun `tryExecuteSave succeeds only when SAVE is selected and prevents duplicate saves`() {
-        val initial = QuickRingSelectionState.initial(mediaStoreId = 10L)
-        // Holding on duration preset (24h) must NOT save
-        assertNull(initial.tryExecuteSave())
+    fun `tryExecuteHoldAction schedules duration on all four presets and Keeps permanently on SAVE`() {
+        // Hold directly on default 24h
+        val hold24 = QuickRingSelectionState.initial(10L).tryExecuteHoldAction()
+        assertNotNull(hold24)
+        assertTrue(hold24!!.first.isSaved)
+        assertEquals(
+            QuickRingHoldAction.ScheduleDuration(QuickRingPresets.findById("24h")!!),
+            hold24.second
+        )
+        // Duplicate hold is rejected
+        assertNull(hold24.first.tryExecuteHoldAction())
 
-        val on1h = initial.cycleNext().cycleNext() // 24h -> SAVE -> 1h
-        assertEquals("1h", on1h.selectedPreset.id)
-        assertNull(on1h.tryExecuteSave())
+        // Hold on 1h
+        val hold1 = QuickRingSelectionState.initial(11L).cycleNext().tryExecuteHoldAction()
+        assertNotNull(hold1)
+        assertEquals(
+            QuickRingHoldAction.ScheduleDuration(QuickRingPresets.findById("1h")!!),
+            hold1!!.second
+        )
 
-        // Reach SAVE (with 24h retained as selectedPreset)
-        val onSave = initial.cycleNext()
+        // Hold on SAVE -> KeepPermanently (no expiry timer)
+        val onSave = QuickRingSelectionState.initial(12L)
+            .cycleNext() // 1h
+            .cycleNext() // 6h
+            .cycleNext() // 12h
+            .cycleNext() // SAVE
         assertTrue(onSave.isSaveSelected)
-        val saved = onSave.tryExecuteSave()
-        assertNotNull(saved)
-        assertTrue(saved!!.isSaved)
-        assertEquals("24h", saved.selectedPreset.id)
-
-        // Second save attempt is rejected (no duplicate Keep/expiry jobs)
-        assertNull(saved.tryExecuteSave())
-
-        // Further taps after saving do not mutate state
-        assertEquals(saved, saved.cycleNext())
+        val holdSave = onSave.tryExecuteHoldAction()
+        assertNotNull(holdSave)
+        assertTrue(holdSave!!.first.isSaved)
+        assertEquals(QuickRingHoldAction.KeepPermanently, holdSave.second)
+        // Duplicate hold is rejected
+        assertNull(holdSave.first.tryExecuteHoldAction())
     }
 
     @Test
     fun `resetForScreenshot clears manual mode, SAVE selection, and saved state for new screenshot`() {
-        val savedA = QuickRingSelectionState.initial(1L).cycleNext().tryExecuteSave()!!
+        val savedA = QuickRingSelectionState.initial(1L)
+            .cycleNext() // 1h
+            .cycleNext() // 6h
+            .cycleNext() // 12h
+            .cycleNext() // SAVE
+            .tryExecuteHoldAction()!!
+            .first
         assertTrue(savedA.isManualMode)
         assertTrue(savedA.isSaveSelected)
         assertTrue(savedA.isSaved)

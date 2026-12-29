@@ -129,7 +129,7 @@ internal class QuickRingNativeView(
 
     private val holdTickRunnable = object : Runnable {
         override fun run() {
-            if (!isAttachedToWindow || !isSaveSelected || isDragging || confirmedDuringGesture || cancelledDuringGesture) return
+            if (!isAttachedToWindow || isDragging || confirmedDuringGesture || cancelledDuringGesture) return
             val outcome = gestureMachine.onAdvance(16L)
             holdProgress = gestureMachine.holdProgress
             if (outcome == QuickRingGestureStateMachine.Outcome.HOLD_CONFIRM) {
@@ -320,9 +320,9 @@ internal class QuickRingNativeView(
             }
         }
 
-        // Inner hold-to-save progress border arc while holding SAVE (~1s)
+        // Inner hold-confirmation progress border arc while holding (~1s) on any option
         val clampedHold = holdProgress.coerceIn(0f, 1f)
-        if (isSaveSelected && clampedHold > 0.01f) {
+        if (clampedHold > 0.01f) {
             val holdRadius = (arcRadius - strokePx * 1.45f).coerceAtLeast(1f)
             holdArcRect.set(cx - holdRadius, cy - holdRadius, cx + holdRadius, cy + holdRadius)
             holdPaint.color = accentColor
@@ -352,9 +352,7 @@ internal class QuickRingNativeView(
                 holdProgress = 0f
                 gestureMachine.onPointerDown()
                 ringHandler.removeCallbacks(holdTickRunnable)
-                if (isSaveSelected) {
-                    ringHandler.postDelayed(holdTickRunnable, 16L)
-                }
+                ringHandler.postDelayed(holdTickRunnable, 16L)
                 invalidate()
                 return true
             }

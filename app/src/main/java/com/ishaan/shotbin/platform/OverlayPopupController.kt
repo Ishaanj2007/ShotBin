@@ -33,6 +33,7 @@ import com.ishaan.shotbin.R
 import com.ishaan.shotbin.data.local.ScreenshotEntity
 import com.ishaan.shotbin.data.preferences.OverlayLayoutStyle
 import com.ishaan.shotbin.data.preferences.PopupTimeoutBehaviour
+import com.ishaan.shotbin.data.preferences.QuickRingHoldAction
 import com.ishaan.shotbin.data.preferences.QuickRingSelectionState
 import com.ishaan.shotbin.data.preferences.ThemeMode
 import com.ishaan.shotbin.data.preferences.ThemePreset
@@ -1948,15 +1949,21 @@ open class OverlayPopupController(
                 !visualDismissed &&
                 currentMediaId == entity.mediaStoreId
             ) {
-                val saved = quickRingState.tryExecuteSave()
-                if (saved != null) {
-                    quickRingState = saved
+                val result = quickRingState.tryExecuteHoldAction()
+                if (result != null) {
+                    val (nextState, holdAction) = result
+                    quickRingState = nextState
                     commitAndDismiss {
-                        callbacks.onSelectTimer(
-                            mediaStoreId = entity.mediaStoreId,
-                            durationMillis = saved.selectedPreset.durationMillis,
-                            isCustomSelection = false
-                        )
+                        when (holdAction) {
+                            is QuickRingHoldAction.ScheduleDuration ->
+                                callbacks.onSelectTimer(
+                                    mediaStoreId = entity.mediaStoreId,
+                                    durationMillis = holdAction.preset.durationMillis,
+                                    isCustomSelection = false
+                                )
+                            QuickRingHoldAction.KeepPermanently ->
+                                callbacks.onKeep(entity.mediaStoreId)
+                        }
                     }
                 }
             }

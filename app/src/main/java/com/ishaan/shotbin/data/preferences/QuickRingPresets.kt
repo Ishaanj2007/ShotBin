@@ -15,17 +15,29 @@ data class QuickRingPreset(
 )
 
 /**
+ * Action produced when the user holds Quick Ring for ~1 second on any of the five options.
+ */
+sealed interface QuickRingHoldAction {
+    /** Hold on `1h`, `6h`, `12h`, or `24h`: schedule that exact expiry immediately. */
+    data class ScheduleDuration(val preset: QuickRingPreset) : QuickRingHoldAction
+
+    /** Hold on `SAVE`: permanently Keep the screenshot in Saved with no expiry timer. */
+    data object KeepPermanently : QuickRingHoldAction
+}
+
+/**
  * Per-screenshot selection & interaction state bound strictly to a single [mediaStoreId].
  *
- * Cycle order: `1h → 6h → 12h → 24h → SAVE → 1h`
+ * Cycle order (starting at default `24h`):
+ * `24h → 1h → 6h → 12h → SAVE → 24h`
  *
  * Rules:
  * - New screenshots start at `24h` with [isManualMode] = `false` and the 5s auto-Keep active.
- * - First tap sets [isManualMode] = `true` (stops auto-Keep immediately) and advances selection.
- * - When [isSaveSelected] = `true`, [selectedPreset] retains the last duration selected before
- *   entering `SAVE`.
- * - Holding on `SAVE` marks [isSaved] = `true` and executes Keep/schedule with [selectedPreset].
- * - Holding on a duration preset never saves the screenshot.
+ * - First tap sets [isManualMode] = `true` (stops auto-Keep immediately) and moves to `1h`.
+ * - Holding (~1s) works on **all five options**:
+ *   - Holding a duration (`1h`, `6h`, `12h`, `24h`) schedules that duration immediately.
+ *   - Holding `SAVE` permanently Keeps the screenshot in Saved (no expiry timer).
+ * - Tapping `SAVE` does NOT save; it wraps back to `24h`.
  */
 @Immutable
 data class QuickRingSelectionState(
@@ -45,23 +57,23 @@ data class QuickRingSelectionState(
 
     /**
      * Enters manual mode (cancelling auto-Keep) and advances one step through:
-     * `1h → 6h → 12h → 24h → SAVE → 1h`.
+     * `24h → 1h → 6h → 12h → SAVE → 24h`.
      */
     fun cycleNext(): QuickRingSelectionState {
         if (isSaved) return this
-        val presets = QuickRingPresets.availablePresets()
-        if (presets.isEmpty()) return copy(isManualMode = true)
+        val cycleOrder = QuickRingPresets.durationCycleOrder()
+        if (cycleOrder.isEmpty()) return copy(isManualMode = true)
         return if (isSaveSelected) {
-            // Tapping SAVE does NOT save; wraps back to the first duration preset.
+            // Tapping SAVE does NOT save; wraps back to the starting default (24h).
             copy(
-                selectedPreset = presets.first(),
+                selectedPreset = cycleOrder.first(),
                 isManualMode = true,
                 isSaveSelected = false
             )
         } else {
-            val idx = presets.indexOfFirst { it.id == selectedPreset.id }
-            if (idx == presets.lastIndex) {
-                // Reached end of durations (24h) -> enter SAVE while retaining selectedPreset.
+            val idx = cycleOrder.indexOfFirst { it.id == selectedPreset.id }
+            if (idx == cycleOrder.lastIndex) {
+                // Reached end of durations (12h) -> enter SAVE.
                 copy(
                     isManualMode = true,
                     isSaveSelected = true
@@ -69,7 +81,7 @@ data class QuickRingSelectionState(
             } else {
                 val nextIndex = if (idx < 0) 0 else idx + 1
                 copy(
-                    selectedPreset = presets[nextIndex],
+                    selectedPreset = cycleOrder[nextIndex],
                     isManualMode = true,
                     isSaveSelected = false
                 )
@@ -85,16 +97,22 @@ data class QuickRingSelectionState(
         if (isHolding == holding || isSaved) this else copy(isHolding = holding)
 
     /**
-     * Transitions to saved state **only** when `SAVE` is explicitly selected and not yet saved.
-     * Returns `null` if saving is not permitted (e.g., holding on a duration or duplicate call).
+     * Executes the hold action for whichever option is currently selected (any of the 4 durations
+     * or `SAVE`). Returns `null` if this screenshot has already been decided/saved.
      */
-    fun tryExecuteSave(): QuickRingSelectionState? {
-        if (!isSaveSelected || isSaved) return null
-        return copy(
-            confirmedPreset = selectedPreset,
+    fun tryExecuteHoldAction(): Pair<QuickRingSelectionState, QuickRingHoldAction>? {
+        if (isSaved) return null
+        val action = if (isSaveSelected) {
+            QuickRingHoldAction.KeepPermanently
+        } else {
+            QuickRingHoldAction.ScheduleDuration(selectedPreset)
+        }
+        val nextState = copy(
+            confirmedPreset = if (isSaveSelected) null else selectedPreset,
             isHolding = false,
             isSaved = true
         )
+        return nextState to action
     }
 
     fun resetForScreenshot(newMediaStoreId: Long): QuickRingSelectionState =
@@ -153,6 +171,18 @@ object QuickRingPresets {
 
     fun availablePresets(): List<QuickRingPreset> =
         presets.filter { it.isAvailable }
+
+    /**
+     * Quick Ring tap order starting at `24h` so the first tap always goes to `1h` and `SAVE`
+     * appears at the end after cycling through all four durations:
+     * `24h → 1h → 6h → 12h (→ SAVE → 24h)`.
+     */
+    fun durationCycleOrder(): List<QuickRingPreset> {
+        val available = availablePresets()
+        if (available.isEmpty()) return emptyList()
+        val defaultIdx = available.indexOfFirst { it.id == DEFAULT_PRESET_ID }.coerceAtLeast(0)
+        return available.subList(defaultIdx, available.size) + available.subList(0, defaultIdx)
+    }
 
     fun findById(id: String?): QuickRingPreset? =
         if (id.isNullOrBlank()) null else presets.firstOrNull { it.id == id }

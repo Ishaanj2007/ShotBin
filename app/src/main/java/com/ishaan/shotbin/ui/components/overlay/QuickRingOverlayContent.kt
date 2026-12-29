@@ -57,7 +57,7 @@ fun QuickRingOverlayContent(
             strokeWidth = 3.25.dp,
             countdownProgress = countdownProgress,
             isSaveSelected = quickRingState.isSaveSelected,
-            holdToConfirmEnabled = quickRingState.isSaveSelected
+            holdToConfirmEnabled = true
         )
     }
 }

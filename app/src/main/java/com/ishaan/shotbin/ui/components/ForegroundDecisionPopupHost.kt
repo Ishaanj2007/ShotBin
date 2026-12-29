@@ -36,6 +36,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.ishaan.shotbin.BuildConfig
 import com.ishaan.shotbin.data.preferences.OverlayLayoutStyle
+import com.ishaan.shotbin.data.preferences.QuickRingHoldAction
 import com.ishaan.shotbin.data.preferences.QuickRingSelectionState
 import com.ishaan.shotbin.data.preferences.TimerPresets
 import com.ishaan.shotbin.platform.ForegroundPopupState
@@ -190,10 +191,16 @@ fun ForegroundDecisionPopupHost(
                             if (!ringDismissedAfterConfirm &&
                                 quickRingState.mediaStoreId == state.entity.mediaStoreId
                             ) {
-                                val saved = quickRingState.tryExecuteSave() ?: return@QuickRingOverlayContent
-                                quickRingState = saved
+                                val (nextState, holdAction) = quickRingState.tryExecuteHoldAction()
+                                    ?: return@QuickRingOverlayContent
+                                quickRingState = nextState
                                 ringDismissedAfterConfirm = true
-                                onSelectTimer(state.entity.mediaStoreId, saved.selectedPreset.durationMillis)
+                                when (holdAction) {
+                                    is QuickRingHoldAction.ScheduleDuration ->
+                                        onSelectTimer(state.entity.mediaStoreId, holdAction.preset.durationMillis)
+                                    QuickRingHoldAction.KeepPermanently ->
+                                        onKeep(state.entity.mediaStoreId)
+                                }
                             }
                         }
                     )

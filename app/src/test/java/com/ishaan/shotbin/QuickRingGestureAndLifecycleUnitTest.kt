@@ -88,7 +88,7 @@ class QuickRingGestureAndLifecycleUnitTest {
             seen.add(state.displayLabel)
         }
 
-        assertEquals(listOf("24h", "SAVE", "1h", "6h", "12h", "24h"), seen)
+        assertEquals(listOf("24h", "1h", "6h", "12h", "SAVE", "24h"), seen)
         assertTrue(state.isManualMode)
         assertFalse(state.isSaved)
         assertNull(state.confirmedPreset)
@@ -169,9 +169,8 @@ class QuickRingGestureAndLifecycleUnitTest {
         val detected = engine.onNewScreenshotDetected(candidate, queueForDecisionPopup = true)
         assertTrue(detected is DetectionResult.NewlyTracked)
 
-        // Tap three times (24h -> SAVE -> 1h -> 6h) and hold to confirm
+        // Tap twice (24h -> 1h -> 6h) and hold to confirm
         val confirmedState = QuickRingSelectionState.initial(42L)
-            .cycleNext()
             .cycleNext()
             .cycleNext()
             .confirmCurrent()
@@ -255,7 +254,7 @@ class QuickRingGestureAndLifecycleUnitTest {
         val machine = QuickRingGestureStateMachine(holdThresholdMillis = 1_000L)
         var state = QuickRingSelectionState.initial(99L)
 
-        // Rapid taps cycle cleanly through 24h -> SAVE -> 1h -> 6h -> 12h -> 24h -> SAVE
+        // Rapid taps cycle cleanly through 24h -> 1h -> 6h -> 12h -> SAVE -> 24h -> 1h
         repeat(6) {
             machine.onPointerDown()
             assertEquals(QuickRingGestureStateMachine.Outcome.NONE, machine.onAdvance(80L))
@@ -263,10 +262,10 @@ class QuickRingGestureAndLifecycleUnitTest {
             state = state.cycleNext()
         }
         assertTrue(state.isManualMode)
-        assertTrue(state.isSaveSelected)
+        assertFalse(state.isSaveSelected)
         assertFalse(state.isSaved)
-        assertEquals("SAVE", state.displayLabel)
-        assertEquals("24h", state.selectedPreset.id)
+        assertEquals("1h", state.displayLabel)
+        assertEquals("1h", state.selectedPreset.id)
 
         // Interrupted hold resets cleanly without saving
         machine.onPointerDown()
