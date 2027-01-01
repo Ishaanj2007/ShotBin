@@ -1185,7 +1185,30 @@ fun SettingsScreen(
 
                 // SECTION 5: About & Updates
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ShotBinSectionHeader(title = "About & updates")
+                    ShotBinSectionHeader(
+                        title = "About & updates",
+                        trailing = {
+                            ShotBinCountPill(
+                                text = "v${BuildConfig.VERSION_NAME}",
+                                containerColor = if (updateState.availableUpdate != null) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                },
+                                contentColor = if (updateState.availableUpdate != null) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
+                    )
+                    Text(
+                        text = "App version, release updates, developer links, and privacy options.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
                     ShotBinSurfaceCard {
                         // Clickable About ShotBin entry (dynamic BuildConfig version + live update badge)
                         val availableUpdate = updateState.availableUpdate
