@@ -129,6 +129,30 @@ data class PendingFolderConfirmation(
 )
 
 @Immutable
+sealed interface UpdateRefreshStatus {
+    data object Idle : UpdateRefreshStatus
+    data object Refreshing : UpdateRefreshStatus
+    data class Updated(val message: String) : UpdateRefreshStatus
+    data class UpToDate(val message: String) : UpdateRefreshStatus
+    data class Failed(val message: String) : UpdateRefreshStatus
+}
+
+/**
+ * Pure guard for manual in-dialog update refreshes: blocks concurrent requests and
+ * debounces rapid repeated taps within [minIntervalMillis].
+ */
+internal fun canStartUpdateRefresh(
+    isRefreshing: Boolean,
+    lastRefreshCompletedAtMillis: Long,
+    nowMillis: Long,
+    minIntervalMillis: Long = 2_000L
+): Boolean {
+    if (isRefreshing) return false
+    if (lastRefreshCompletedAtMillis <= 0L) return true
+    return (nowMillis - lastRefreshCompletedAtMillis) >= minIntervalMillis
+}
+
+@Immutable
 data class UpdateUiState(
     val linksConfig: AppLinksConfig = AppLinks.defaultConfig,
     val checkResult: UpdateCheckResult = UpdateCheckResult.Idle,
@@ -136,7 +160,8 @@ data class UpdateUiState(
     val lastCheckedAtMillis: Long = 0L,
     val showUpdateDialog: Boolean = false,
     val downloadState: UpdateDownloadState = UpdateDownloadState.Idle,
-    val directApkInstallSupported: Boolean = false
+    val directApkInstallSupported: Boolean = false,
+    val refreshStatus: UpdateRefreshStatus = UpdateRefreshStatus.Idle
 )
 
 enum class CustomPathFeedbackKind {
@@ -324,6 +349,8 @@ class ShotBinViewModel(
     @Volatile
     private var activeConsentRequest: PendingDeletionApproval? = null
     private var activeUpdateCheckJob: Job? = null
+    private var activeUpdateRefreshJob: Job? = null
+    private var lastUpdateRefreshAtMillis: Long = 0L
     private var activeUpdateDownloadJob: Job? = null
     private var pendingUnknownSourcesResume: Boolean = false
     private var swipeFeedbackJob: Job? = null
@@ -2080,6 +2107,86 @@ class ShotBinViewModel(
     }
 
     /**
+     * Manual in-dialog refresh using the existing [CheckForUpdateUseCase] (no duplicate client).
+     * Guards against overlapping requests, debounces rapid taps, preserves displayed release info
+     * on failure, and keeps download state completely independent.
+     */
+    fun refreshUpdateDialogInfo() {
+        val now = System.currentTimeMillis()
+        if (!canStartUpdateRefresh(
+                isRefreshing = activeUpdateRefreshJob?.isActive == true,
+                lastRefreshCompletedAtMillis = lastUpdateRefreshAtMillis,
+                nowMillis = now
+            )
+        ) {
+            return
+        }
+        if (!container.updateRepository.config.isRepositoryConfigured) {
+            updateUiState.update {
+                it.copy(refreshStatus = UpdateRefreshStatus.Failed(AppLinks.UNPUBLISHED_UPDATES_MESSAGE))
+            }
+            return
+        }
+        val previousVersion = updateUiState.value.availableUpdate?.normalizedVersion
+        activeUpdateRefreshJob = viewModelScope.launch(Dispatchers.IO) {
+            updateUiState.update { it.copy(refreshStatus = UpdateRefreshStatus.Refreshing) }
+            val result = container.checkForUpdateUseCase(UpdateCheckTrigger.MANUAL)
+            lastUpdateRefreshAtMillis = System.currentTimeMillis()
+            when (result) {
+                is UpdateCheckResult.UpdateAvailable -> {
+                    val foundNewer = previousVersion != null &&
+                        result.update.normalizedVersion != previousVersion
+                    val message = if (foundNewer) {
+                        "Newer version ${result.update.normalizedVersion} found."
+                    } else {
+                        "Release details are up to date."
+                    }
+                    updateUiState.update { current ->
+                        current.copy(
+                            checkResult = result,
+                            availableUpdate = result.update,
+                            refreshStatus = UpdateRefreshStatus.Updated(message)
+                        )
+                    }
+                }
+                is UpdateCheckResult.UpToDate,
+                is UpdateCheckResult.NoReleasePublished -> {
+                    updateUiState.update { current ->
+                        current.copy(
+                            checkResult = result,
+                            refreshStatus = UpdateRefreshStatus.UpToDate(
+                                "You're already on the latest version (${BuildConfig.VERSION_NAME})."
+                            )
+                        )
+                    }
+                }
+                is UpdateCheckResult.NetworkError -> {
+                    updateUiState.update { current ->
+                        current.copy(refreshStatus = UpdateRefreshStatus.Failed(result.message))
+                    }
+                }
+                is UpdateCheckResult.RateLimited -> {
+                    updateUiState.update { current ->
+                        current.copy(refreshStatus = UpdateRefreshStatus.Failed(result.message))
+                    }
+                }
+                is UpdateCheckResult.InvalidRelease -> {
+                    updateUiState.update { current ->
+                        current.copy(refreshStatus = UpdateRefreshStatus.Failed(result.message))
+                    }
+                }
+                is UpdateCheckResult.NotConfigured -> {
+                    updateUiState.update { current ->
+                        current.copy(refreshStatus = UpdateRefreshStatus.Failed(result.message))
+                    }
+                }
+                UpdateCheckResult.Idle,
+                UpdateCheckResult.Checking -> Unit
+            }
+        }
+    }
+
+    /**
      * Dismisses the update dialog for the current release ("Later") while keeping the About
      * screen's Update Available indicator active until the app is updated.
      */
@@ -2088,6 +2195,7 @@ class ShotBinViewModel(
         updateUiState.update {
             it.copy(
                 showUpdateDialog = false,
+                refreshStatus = UpdateRefreshStatus.Idle,
                 downloadState = if (it.downloadState is UpdateDownloadState.Failed ||
                     it.downloadState is UpdateDownloadState.DirectInstallUnsupported
                 ) UpdateDownloadState.Idle else it.downloadState

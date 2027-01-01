@@ -17,9 +17,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.InstallMobile
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -41,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.ishaan.shotbin.data.updates.UpdateDownloadState
 import com.ishaan.shotbin.data.updates.UpdateInfo
+import com.ishaan.shotbin.ui.UpdateRefreshStatus
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -61,7 +64,9 @@ fun UpdateAvailableDialog(
     onOpenUnknownSourcesSettings: () -> Unit,
     onRetryInstall: () -> Unit,
     onViewReleaseNotes: () -> Unit,
-    onDismissLater: () -> Unit
+    onDismissLater: () -> Unit,
+    refreshStatus: UpdateRefreshStatus = UpdateRefreshStatus.Idle,
+    onRefreshUpdate: () -> Unit = {}
 ) {
     val formattedDate = remember(update.publishedAtIso) {
         formatIsoDate(update.publishedAtIso)
@@ -71,6 +76,7 @@ fun UpdateAvailableDialog(
     }
     val isDownloading = downloadState is UpdateDownloadState.Downloading
     val isVerifying = downloadState is UpdateDownloadState.Verifying
+    val isRefreshing = refreshStatus is UpdateRefreshStatus.Refreshing
 
     AlertDialog(
         onDismissRequest = {
@@ -149,6 +155,105 @@ fun UpdateAvailableDialog(
                             modifier = Modifier.testTag("update_dialog_release_notes")
                         )
                     }
+                }
+
+                // Manual refresh status banner (preserves displayed release info on failure)
+                when (refreshStatus) {
+                    UpdateRefreshStatus.Refreshing -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(ShotBinTokens.ControlShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("update_refresh_loading"),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Text(
+                                text = "Checking GitHub for the latest release…",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    is UpdateRefreshStatus.Updated -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(ShotBinTokens.ControlShape)
+                                .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f))
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("update_refresh_updated"),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircleOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = refreshStatus.message,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                    is UpdateRefreshStatus.UpToDate -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(ShotBinTokens.ControlShape)
+                                .background(MaterialTheme.colorScheme.surfaceContainer)
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("update_refresh_uptodate"),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircleOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = refreshStatus.message,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    is UpdateRefreshStatus.Failed -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(ShotBinTokens.ControlShape)
+                                .background(MaterialTheme.colorScheme.errorContainer)
+                                .padding(horizontal = 12.dp, vertical = 8.dp)
+                                .testTag("update_refresh_error"),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ErrorOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = refreshStatus.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
+                    UpdateRefreshStatus.Idle -> Unit
                 }
 
                 // Missing APK asset explanation
@@ -445,6 +550,29 @@ fun UpdateAvailableDialog(
                             ) {
                                 Text("View Release Notes", maxLines = 1)
                             }
+                        }
+
+                        TextButton(
+                            onClick = onRefreshUpdate,
+                            enabled = !isRefreshing,
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .testTag("update_refresh_button")
+                        ) {
+                            if (isRefreshing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(if (isRefreshing) "Refreshing…" else "Refresh", maxLines = 1)
                         }
 
                         TextButton(

@@ -660,6 +660,8 @@ class MainActivity : ComponentActivity() {
                             installedVersion = BuildConfig.VERSION_NAME,
                             downloadState = uiState.updateState.downloadState,
                             directApkInstallSupported = uiState.updateState.directApkInstallSupported,
+                            refreshStatus = uiState.updateState.refreshStatus,
+                            onRefreshUpdate = viewModel::refreshUpdateDialogInfo,
                             onDownloadUpdate = viewModel::startUpdateDownload,
                             onCancelDownload = viewModel::cancelUpdateDownload,
                             onOpenUnknownSourcesSettings = viewModel::requestUnknownSourcesSettings,
