@@ -490,6 +490,49 @@ fun MediaSwipeCard(
                             modifier = Modifier.fillMaxSize()
                         )
 
+                        val activeProgress = when (previewDirection) {
+                            SwipePreviewDirection.LEFT -> leftProgress
+                            SwipePreviewDirection.RIGHT -> rightProgress
+                            SwipePreviewDirection.DOWN_DEFAULT_TIMER -> downProgress
+                            SwipePreviewDirection.NONE -> 0f
+                        }
+                        val activeFeedbackKind = when (previewDirection) {
+                            SwipePreviewDirection.LEFT -> resolveSwipeFeedbackKind(swipeLeftAction)
+                            SwipePreviewDirection.RIGHT -> resolveSwipeFeedbackKind(swipeRightAction)
+                            SwipePreviewDirection.DOWN_DEFAULT_TIMER -> SwipeFeedbackKind.NONE
+                            SwipePreviewDirection.NONE -> SwipeFeedbackKind.NONE
+                        }
+                        val gradientAlpha = computeSwipeFeedbackAlpha(activeProgress)
+                        val feedbackEdge = when (previewDirection) {
+                            SwipePreviewDirection.LEFT -> SwipeFeedbackEdge.RIGHT
+                            SwipePreviewDirection.RIGHT -> SwipeFeedbackEdge.LEFT
+                            SwipePreviewDirection.DOWN_DEFAULT_TIMER -> SwipeFeedbackEdge.TOP
+                            SwipePreviewDirection.NONE -> SwipeFeedbackEdge.LEFT
+                        }
+
+                        if (previewDirection != SwipePreviewDirection.NONE &&
+                            (activeFeedbackKind == SwipeFeedbackKind.SAVE_GREEN ||
+                                activeFeedbackKind == SwipeFeedbackKind.DELETE_RED) &&
+                            gradientAlpha > 0f
+                        ) {
+                            val gradientColor = resolveSwipeFeedbackColor(
+                                kind = activeFeedbackKind,
+                                colorScheme = MaterialTheme.colorScheme
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        brush = swipeDirectionalGradientBrush(
+                                            color = gradientColor,
+                                            alpha = gradientAlpha,
+                                            edge = feedbackEdge
+                                        ),
+                                        shape = ShotBinTokens.CompactCardShape
+                                    )
+                            )
+                        }
+
                         if (previewDirection != SwipePreviewDirection.NONE) {
                             val pillVisuals = swipeOverlayVisuals(
                                 direction = previewDirection,
@@ -505,7 +548,7 @@ fun MediaSwipeCard(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .background(
-                                        MaterialTheme.colorScheme.scrim.copy(alpha = 0.22f),
+                                        MaterialTheme.colorScheme.scrim.copy(alpha = 0.14f * activeProgress),
                                         ShotBinTokens.CompactCardShape
                                     ),
                                 contentAlignment = Alignment.Center
@@ -989,6 +1032,40 @@ fun DeletedSwipeDeckCard(
 
                         if (previewAction != null) {
                             val isPending = pendingSwipeAction != null
+                            val deletedProgress = when (previewAction) {
+                                DeletedActionType.RESTORE -> rightProgress
+                                DeletedActionType.PERMANENT_DELETE -> leftProgress
+                                DeletedActionType.MOVE_TO_ANDROID_TRASH -> downProgress
+                            }.let { if (isPending) 1f else it }
+                            val deletedKind = when (previewAction) {
+                                DeletedActionType.RESTORE -> SwipeFeedbackKind.SAVE_GREEN
+                                DeletedActionType.PERMANENT_DELETE -> SwipeFeedbackKind.DELETE_RED
+                                DeletedActionType.MOVE_TO_ANDROID_TRASH -> SwipeFeedbackKind.TRASH_NEUTRAL
+                            }
+                            val deletedEdge = when (previewAction) {
+                                DeletedActionType.RESTORE -> SwipeFeedbackEdge.LEFT
+                                DeletedActionType.PERMANENT_DELETE -> SwipeFeedbackEdge.RIGHT
+                                DeletedActionType.MOVE_TO_ANDROID_TRASH -> SwipeFeedbackEdge.TOP
+                            }
+                            val deletedGradientAlpha = computeSwipeFeedbackAlpha(deletedProgress)
+                            if (deletedGradientAlpha > 0f) {
+                                val deletedColor = resolveSwipeFeedbackColor(
+                                    kind = deletedKind,
+                                    colorScheme = MaterialTheme.colorScheme
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            brush = swipeDirectionalGradientBrush(
+                                                color = deletedColor,
+                                                alpha = deletedGradientAlpha,
+                                                edge = deletedEdge
+                                            ),
+                                            shape = ShotBinTokens.CompactCardShape
+                                        )
+                                )
+                            }
                             val (pillBg, pillFg, pillIcon, pillText, pillTag) = when (previewAction) {
                                 DeletedActionType.RESTORE -> DeletedBadgeVisuals(
                                     bg = semantic.keptContainer,
@@ -1017,7 +1094,7 @@ fun DeletedSwipeDeckCard(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .background(
-                                        MaterialTheme.colorScheme.scrim.copy(alpha = 0.22f),
+                                        MaterialTheme.colorScheme.scrim.copy(alpha = 0.14f * deletedProgress),
                                         ShotBinTokens.CompactCardShape
                                     ),
                                 contentAlignment = Alignment.Center

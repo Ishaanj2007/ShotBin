@@ -278,12 +278,34 @@ fun MediaListItem(
                 val thresholdPx = (rowWidthPx * 0.5f).coerceAtLeast(1f)
                 val progress = (abs(currentOffset) / thresholdPx).coerceIn(0f, 1f)
                 val alignment = if (currentOffset > 0f) Alignment.CenterStart else Alignment.CenterEnd
+                val feedbackKind = resolveSwipeFeedbackKind(action)
+                val feedbackEdge = if (currentOffset > 0f) SwipeFeedbackEdge.LEFT else SwipeFeedbackEdge.RIGHT
+                val rowGradientColor = if (feedbackKind == SwipeFeedbackKind.SAVE_GREEN ||
+                    feedbackKind == SwipeFeedbackKind.DELETE_RED
+                ) {
+                    resolveSwipeFeedbackColor(feedbackKind, MaterialTheme.colorScheme)
+                } else {
+                    bgColor
+                }
+                val rowGradientAlpha = if (feedbackKind == SwipeFeedbackKind.SAVE_GREEN ||
+                    feedbackKind == SwipeFeedbackKind.DELETE_RED
+                ) {
+                    computeSwipeFeedbackAlpha(progress, maxAlpha = 0.48f)
+                } else {
+                    0.45f + (0.55f * progress)
+                }
 
                 Box(
                     modifier = Modifier
                         .matchParentSize()
                         .clip(rowShape)
-                        .background(bgColor.copy(alpha = 0.45f + (0.55f * progress)))
+                        .background(
+                            brush = swipeDirectionalGradientBrush(
+                                color = rowGradientColor,
+                                alpha = rowGradientAlpha,
+                                edge = feedbackEdge
+                            )
+                        )
                         .padding(horizontal = 20.dp)
                         .testTag("media_list_swipe_bg_${item.id}"),
                     contentAlignment = alignment
