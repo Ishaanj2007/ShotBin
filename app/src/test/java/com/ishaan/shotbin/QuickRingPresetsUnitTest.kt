@@ -132,4 +132,29 @@ class QuickRingPresetsUnitTest {
         assertFalse(freshB.isSaved)
         assertNull(freshB.confirmedPreset)
     }
+
+    @Test
+    fun `cycleSteps and cycleSummary stay consistent with actual QuickRingSelectionState cycle`() {
+        val steps = QuickRingPresets.cycleSteps()
+        assertEquals(5, steps.size)
+        assertEquals(listOf(1, 2, 3, 4, 5), steps.map { it.order })
+        assertEquals(listOf("24h", "1h", "6h", "12h", "SAVE"), steps.map { it.label })
+
+        // First step is default 24h; last step is SAVE action
+        assertTrue(steps.first().isDefault)
+        assertEquals(1, steps.count { it.isDefault })
+        assertTrue(steps.last().isSaveAction)
+        assertEquals(1, steps.count { it.isSaveAction })
+        assertEquals("Keep permanently", steps.last().holdActionLabel)
+        assertTrue(steps.dropLast(1).all { it.holdActionLabel == "Schedule expiry" })
+
+        // Summary matches walking QuickRingSelectionState.cycleNext() end to end
+        var state = QuickRingSelectionState.initial(99L)
+        val walked = mutableListOf(state.displayLabel)
+        repeat(steps.size) {
+            state = state.cycleNext()
+            walked.add(state.displayLabel)
+        }
+        assertEquals(walked.joinToString(" → "), QuickRingPresets.cycleSummary())
+    }
 }
