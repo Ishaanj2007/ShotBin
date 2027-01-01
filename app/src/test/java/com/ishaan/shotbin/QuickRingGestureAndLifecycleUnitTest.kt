@@ -12,7 +12,10 @@ import com.ishaan.shotbin.domain.NotificationCleaner
 import com.ishaan.shotbin.domain.ScreenshotLifecycleEngine
 import com.ishaan.shotbin.domain.ScreenshotStore
 import com.ishaan.shotbin.domain.ShotBinClock
+import com.ishaan.shotbin.ui.components.overlay.QUICK_RING_BALLOON_MAX_SCALE
 import com.ishaan.shotbin.ui.components.overlay.QuickRingGestureStateMachine
+import com.ishaan.shotbin.ui.components.overlay.QuickRingHapticProgression
+import com.ishaan.shotbin.ui.components.overlay.computeBalloonInflationScale
 import com.ishaan.shotbin.ui.components.overlay.computeClockwiseDrainArc
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -275,5 +278,69 @@ class QuickRingGestureAndLifecycleUnitTest {
         machine.onCancel()
         assertEquals(0f, machine.holdProgress, 0.001f)
         assertFalse(state.isSaved)
+    }
+
+    @Test
+    fun `computeBalloonInflationScale expands smoothly within restrained range and clamps inputs`() {
+        val s0 = computeBalloonInflationScale(0f)
+        val s25 = computeBalloonInflationScale(0.25f)
+        val s50 = computeBalloonInflationScale(0.50f)
+        val s75 = computeBalloonInflationScale(0.75f)
+        val s100 = computeBalloonInflationScale(1f)
+
+        assertEquals(1f, s0, 0.0001f)
+        assertTrue(QUICK_RING_BALLOON_MAX_SCALE in 1.10f..1.16f)
+        assertEquals(QUICK_RING_BALLOON_MAX_SCALE, s100, 0.0001f)
+        assertTrue(s0 < s25 && s25 < s50 && s50 < s75 && s75 < s100)
+
+        // Clamping out-of-range inputs
+        assertEquals(1f, computeBalloonInflationScale(-0.5f), 0.0001f)
+        assertEquals(QUICK_RING_BALLOON_MAX_SCALE, computeBalloonInflationScale(1.8f), 0.0001f)
+    }
+
+    @Test
+    fun `QuickRingHapticProgression emits start tick and progressive pulses without duplicating or firing at completion`() {
+        val progression = QuickRingHapticProgression()
+        val emitted = mutableListOf<Pair<Float, QuickRingHapticProgression.Pulse>>()
+
+        var step = 0
+        while (step <= 100) {
+            val progress = step / 100f
+            progression.nextPulseForProgress(progress)?.let { pulse ->
+                emitted.add(progress to pulse)
+            }
+            step += 2
+        }
+
+        assertEquals(QuickRingHapticProgression.DEFAULT_THRESHOLDS.size, emitted.size)
+        assertEquals(0f to QuickRingHapticProgression.Pulse.START, emitted.first())
+        assertTrue(emitted.drop(1).all { it.second == QuickRingHapticProgression.Pulse.PROGRESS_TICK })
+        assertTrue(emitted.all { it.first < 1f })
+
+        // Repeated calls at completion must emit nothing extra
+        assertNull(progression.nextPulseForProgress(1f))
+        assertNull(progression.nextPulseForProgress(0.95f))
+    }
+
+    @Test
+    fun `QuickRingHapticProgression resets cleanly on cancellation for the next hold`() {
+        val progression = QuickRingHapticProgression()
+        assertEquals(QuickRingHapticProgression.Pulse.START, progression.nextPulseForProgress(0f))
+        assertEquals(QuickRingHapticProgression.Pulse.PROGRESS_TICK, progression.nextPulseForProgress(0.25f))
+        assertNull(progression.nextPulseForProgress(0.25f))
+
+        // Early release cancels and resets so the next hold starts from START again
+        progression.reset()
+        assertEquals(QuickRingHapticProgression.Pulse.START, progression.nextPulseForProgress(0f))
+        assertEquals(QuickRingHapticProgression.Pulse.PROGRESS_TICK, progression.nextPulseForProgress(0.20f))
+    }
+
+    @Test
+    fun `QuickRingHapticProgression skips passed thresholds on coarse ticks to avoid bursts`() {
+        val progression = QuickRingHapticProgression()
+        assertEquals(QuickRingHapticProgression.Pulse.START, progression.nextPulseForProgress(0.45f))
+        // Next eligible threshold after 0.45 is 0.54 (0.20 and 0.38 were skipped)
+        assertNull(progression.nextPulseForProgress(0.50f))
+        assertEquals(QuickRingHapticProgression.Pulse.PROGRESS_TICK, progression.nextPulseForProgress(0.55f))
     }
 }
