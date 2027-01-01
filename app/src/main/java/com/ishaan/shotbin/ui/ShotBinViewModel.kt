@@ -2090,17 +2090,21 @@ class ShotBinViewModel(
      */
     fun openUpdateDetailsDialog() {
         viewModelScope.launch(Dispatchers.IO) {
+            container.updateNotificationManager.cancelUpdateNotification()
             val cached = updateUiState.value.availableUpdate
                 ?: container.updateRepository.getStoredState().cachedUpdate?.takeIf {
                     VersionComparator.isNewer(it.tagName, BuildConfig.VERSION_NAME)
                 }
             if (cached != null) {
-                container.updateNotificationManager.cancelUpdateNotification()
-                updateUiState.update {
-                    it.copy(
-                        availableUpdate = cached,
-                        showUpdateDialog = true
-                    )
+                updateUiState.update { current ->
+                    if (current.showUpdateDialog && current.availableUpdate?.tagName == cached.tagName) {
+                        current
+                    } else {
+                        current.copy(
+                            availableUpdate = cached,
+                            showUpdateDialog = true
+                        )
+                    }
                 }
             }
         }
