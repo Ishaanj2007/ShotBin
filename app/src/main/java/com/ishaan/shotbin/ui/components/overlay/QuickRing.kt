@@ -83,6 +83,43 @@ fun computeBalloonInflationScale(
 }
 
 /**
+ * Pure-JVM progressive haptic pulse scheduler for Quick Ring's ~1s balloon-inflation hold.
+ *
+ * Emits a subtle start tick at 0% hold progress followed by gently accelerating ticks
+ * (`0.00, 0.20, 0.38, 0.54, 0.68, 0.80, 0.90` — intervals shrinking from 200ms to 100ms)
+ * and stops before 100% so the single final `CONFIRM` haptic remains distinct.
+ */
+class QuickRingHapticProgression(
+    private val thresholds: List<Float> = DEFAULT_THRESHOLDS
+) {
+    enum class Pulse { START, PROGRESS_TICK }
+
+    private var nextIndex: Int = 0
+
+    fun nextPulseForProgress(holdProgress: Float): Pulse? {
+        val clamped = holdProgress.coerceIn(0f, 1f)
+        if (nextIndex >= thresholds.size || clamped >= 1f) return null
+        val threshold = thresholds[nextIndex]
+        if (clamped < threshold) return null
+        val pulse = if (nextIndex == 0) Pulse.START else Pulse.PROGRESS_TICK
+        nextIndex++
+        // Skip any thresholds already passed in a single coarse step so pulses never burst
+        while (nextIndex < thresholds.size && clamped >= thresholds[nextIndex]) {
+            nextIndex++
+        }
+        return pulse
+    }
+
+    fun reset() {
+        nextIndex = 0
+    }
+
+    companion object {
+        val DEFAULT_THRESHOLDS = listOf(0.0f, 0.20f, 0.38f, 0.54f, 0.68f, 0.80f, 0.90f)
+    }
+}
+
+/**
  * Computes the clockwise-draining outer arc for Quick Ring's 5-second auto-Keep countdown.
  *
  * At `progress = 1f`, the ring is completely filled starting at 12 o'clock (`-90°`, sweep `360°`).
@@ -212,6 +249,9 @@ fun QuickRing(
     val gestureMachine = remember(itemKey, holdDurationMillis) {
         QuickRingGestureStateMachine(holdDurationMillis)
     }
+    val hapticProgression = remember(itemKey, holdDurationMillis) {
+        QuickRingHapticProgression()
+    }
     var holdJob by remember(itemKey) { mutableStateOf<Job?>(null) }
 
     DisposableEffect(itemKey) {
@@ -329,8 +369,14 @@ fun QuickRing(
 
                     holdJob?.cancel()
                     gestureMachine.onPointerDown()
+                    hapticProgression.reset()
                     isHolding = holdToConfirmEnabled
-                    if (holdToConfirmEnabled) currentOnHoldStateChange(true)
+                    if (holdToConfirmEnabled) {
+                        currentOnHoldStateChange(true)
+                        if (hapticProgression.nextPulseForProgress(0f) == QuickRingHapticProgression.Pulse.START) {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        }
+                    }
                     internalHoldProgress = 0f
 
                     var confirmedDuringGesture = false
@@ -344,7 +390,8 @@ fun QuickRing(
                                 delay(stepMs)
                                 if (gestureItemKey != itemKey) break
                                 val outcome = gestureMachine.onAdvance(stepMs)
-                                internalHoldProgress = gestureMachine.holdProgress
+                                val nextProgress = gestureMachine.holdProgress
+                                internalHoldProgress = nextProgress
                                 if (outcome == QuickRingGestureStateMachine.Outcome.HOLD_CONFIRM) {
                                     if (gestureItemKey != itemKey || cancelledDuringGesture) break
                                     confirmedDuringGesture = true
@@ -361,6 +408,10 @@ fun QuickRing(
                                     }
                                     currentOnConfirm()
                                     break
+                                } else if (!cancelledDuringGesture && nextProgress > 0f &&
+                                    hapticProgression.nextPulseForProgress(nextProgress) != null
+                                ) {
+                                    view.performHapticFeedback(HapticFeedbackConstants.SEGMENT_FREQUENT_TICK)
                                 }
                             }
                         }

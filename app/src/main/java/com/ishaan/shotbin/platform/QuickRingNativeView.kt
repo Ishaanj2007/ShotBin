@@ -18,6 +18,7 @@ import android.view.animation.DecelerateInterpolator
 import com.ishaan.shotbin.data.preferences.QuickRingPreset
 import com.ishaan.shotbin.data.preferences.QuickRingPresets
 import com.ishaan.shotbin.ui.components.overlay.QuickRingGestureStateMachine
+import com.ishaan.shotbin.ui.components.overlay.QuickRingHapticProgression
 import com.ishaan.shotbin.ui.components.overlay.computeBalloonInflationScale
 import com.ishaan.shotbin.ui.components.overlay.computeClockwiseDrainArc
 import kotlin.math.roundToInt
@@ -49,6 +50,7 @@ internal class QuickRingNativeView(
     private val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
     private val ringHandler = Handler(Looper.getMainLooper())
     private val gestureMachine = QuickRingGestureStateMachine(QuickRingPresets.HOLD_CONFIRM_DURATION_MILLIS)
+    private val hapticProgression = QuickRingHapticProgression()
 
     private var currentPreset: QuickRingPreset =
         QuickRingPresets.fromDurations(emptyList()).first()
@@ -154,6 +156,9 @@ internal class QuickRingNativeView(
                 onConfirmPreset()
                 invalidate()
                 return
+            }
+            if (holdProgress > 0f && hapticProgression.nextPulseForProgress(holdProgress) != null) {
+                performHapticFeedback(HapticFeedbackConstants.SEGMENT_FREQUENT_TICK)
             }
             invalidate()
             ringHandler.postDelayed(this, 16L)
@@ -393,6 +398,10 @@ internal class QuickRingNativeView(
                 holdProgress = 0f
                 inflationScale = 1f
                 gestureMachine.onPointerDown()
+                hapticProgression.reset()
+                if (hapticProgression.nextPulseForProgress(0f) == QuickRingHapticProgression.Pulse.START) {
+                    performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                }
                 ringHandler.removeCallbacks(holdTickRunnable)
                 ringHandler.postDelayed(holdTickRunnable, 16L)
                 invalidate()
