@@ -1,10 +1,13 @@
 package com.ishaan.shotbin.ui.components.overlay
 
+import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -34,8 +37,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -56,6 +61,26 @@ import com.ishaan.shotbin.data.preferences.QuickRingPresets
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.pow
+
+/** Maximum balloon scale factor at 100% hold completion (1.14x, within 1.10x–1.16x). */
+const val QUICK_RING_BALLOON_MAX_SCALE: Float = 1.14f
+
+/**
+ * Computes the restrained balloon-inflation scale for Quick Ring's hold progress.
+ *
+ * Uses a gentle ease-out curve so inflation responds immediately on press and smoothly
+ * approaches [maxScale] as the hold nears confirmation.
+ */
+fun computeBalloonInflationScale(
+    holdProgress: Float,
+    maxScale: Float = QUICK_RING_BALLOON_MAX_SCALE
+): Float {
+    val clamped = holdProgress.coerceIn(0f, 1f)
+    if (clamped == 0f) return 1f
+    val eased = 1f - (1f - clamped).pow(1.45f)
+    return 1f + (maxScale - 1f) * eased
+}
 
 /**
  * Computes the clockwise-draining outer arc for Quick Ring's 5-second auto-Keep countdown.
@@ -166,6 +191,16 @@ fun QuickRing(
     val currentOnConfirm by rememberUpdatedState(onConfirmPreset)
     val currentOnHoldStateChange by rememberUpdatedState(onHoldStateChange)
     val view = LocalView.current
+    val context = LocalContext.current
+    val reduceMotion = remember(context) {
+        runCatching {
+            Settings.Global.getFloat(
+                context.contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        }.getOrDefault(false)
+    }
 
     val scope = rememberCoroutineScope()
     var internalHoldProgress by remember(itemKey) { mutableFloatStateOf(0f) }
@@ -212,6 +247,20 @@ fun QuickRing(
             easing = FastOutSlowInEasing
         ),
         label = "quickRingHoldProgress"
+    )
+    val targetBalloonScale = if (reduceMotion) {
+        1f
+    } else {
+        computeBalloonInflationScale(effectiveHoldProgress)
+    }
+    val animatedBalloonScale by animateFloatAsState(
+        targetValue = targetBalloonScale,
+        animationSpec = if (isHolding || externalHoldProgress != null) {
+            tween(durationMillis = 48, easing = FastOutSlowInEasing)
+        } else {
+            spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+        },
+        label = "quickRingBalloonScale"
     )
     val totalPresets = QuickRingPresets.fromDurations(emptyList()).size.coerceAtLeast(1)
     val targetPresetFraction = (QuickRingPresets.indexOf(selectedPreset) + 1).toFloat() / totalPresets.toFloat()
@@ -362,7 +411,14 @@ fun QuickRing(
                 }
             }
     ) {
-        Canvas(modifier = Modifier.size(ringSize)) {
+        Canvas(
+            modifier = Modifier
+                .size(ringSize)
+                .graphicsLayer {
+                    scaleX = animatedBalloonScale
+                    scaleY = animatedBalloonScale
+                }
+        ) {
             val strokePx = strokeWidth.toPx()
             val inset = strokePx / 2f
             val arcSize = Size(size.width - strokePx, size.height - strokePx)
@@ -473,7 +529,12 @@ fun QuickRing(
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Clip,
-                modifier = Modifier.testTag("quick_ring_label")
+                modifier = Modifier
+                    .graphicsLayer {
+                        scaleX = animatedBalloonScale
+                        scaleY = animatedBalloonScale
+                    }
+                    .testTag("quick_ring_label")
             )
         }
     }

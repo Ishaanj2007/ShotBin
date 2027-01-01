@@ -18,6 +18,7 @@ import android.view.animation.DecelerateInterpolator
 import com.ishaan.shotbin.data.preferences.QuickRingPreset
 import com.ishaan.shotbin.data.preferences.QuickRingPresets
 import com.ishaan.shotbin.ui.components.overlay.QuickRingGestureStateMachine
+import com.ishaan.shotbin.ui.components.overlay.computeBalloonInflationScale
 import com.ishaan.shotbin.ui.components.overlay.computeClockwiseDrainArc
 import kotlin.math.roundToInt
 
@@ -55,12 +56,14 @@ internal class QuickRingNativeView(
     private var isSaveSelected: Boolean = false
     private var countdownVisible: Boolean = true
     private var holdProgress: Float = 0f
+    private var inflationScale: Float = 1f
     private var countdownProgress: Float = 1f
     private var animatedPresetFraction: Float = computePresetFraction(currentPreset)
     private var bloomProgress: Float = 0f
 
     private var presetAnimator: ValueAnimator? = null
     private var holdResetAnimator: ValueAnimator? = null
+    private var deflateAnimator: ValueAnimator? = null
     private var bloomAnimator: ValueAnimator? = null
 
     private var discColor: Int = palette.cardSurface
@@ -133,9 +136,19 @@ internal class QuickRingNativeView(
             if (!isAttachedToWindow || isDragging || confirmedDuringGesture || cancelledDuringGesture) return
             val outcome = gestureMachine.onAdvance(16L)
             holdProgress = gestureMachine.holdProgress
+            inflationScale = if (ValueAnimator.areAnimatorsEnabled()) {
+                computeBalloonInflationScale(holdProgress)
+            } else {
+                1f
+            }
             if (outcome == QuickRingGestureStateMachine.Outcome.HOLD_CONFIRM) {
                 confirmedDuringGesture = true
                 holdProgress = 1f
+                inflationScale = if (ValueAnimator.areAnimatorsEnabled()) {
+                    computeBalloonInflationScale(1f)
+                } else {
+                    1f
+                }
                 performHapticFeedback(HapticFeedbackConstants.CONFIRM)
                 startConfirmationBloom()
                 onConfirmPreset()
@@ -213,10 +226,12 @@ internal class QuickRingNativeView(
         ringHandler.removeCallbacks(holdTickRunnable)
         presetAnimator?.cancel()
         holdResetAnimator?.cancel()
+        deflateAnimator?.cancel()
         bloomAnimator?.cancel()
         bloomProgress = 0f
         gestureMachine.reset()
         holdProgress = 0f
+        inflationScale = 1f
         invalidate()
     }
 
@@ -243,14 +258,33 @@ internal class QuickRingNativeView(
         holdResetAnimator?.cancel()
         if (start <= 0.01f) {
             holdProgress = 0f
+        } else {
+            holdResetAnimator = ValueAnimator.ofFloat(start, 0f).apply {
+                duration = 180L
+                interpolator = smoothInterpolator
+                addUpdateListener { anim ->
+                    holdProgress = anim.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+        }
+        animateBalloonDeflateToIdle()
+    }
+
+    private fun animateBalloonDeflateToIdle() {
+        val startScale = inflationScale
+        deflateAnimator?.cancel()
+        if (!ValueAnimator.areAnimatorsEnabled() || startScale <= 1.002f) {
+            inflationScale = 1f
             invalidate()
             return
         }
-        holdResetAnimator = ValueAnimator.ofFloat(start, 0f).apply {
-            duration = 180L
-            interpolator = smoothInterpolator
+        deflateAnimator = ValueAnimator.ofFloat(startScale, 1f).apply {
+            duration = 220L
+            interpolator = DecelerateInterpolator(1.8f)
             addUpdateListener { anim ->
-                holdProgress = anim.animatedValue as Float
+                inflationScale = anim.animatedValue as Float
                 invalidate()
             }
             start()
@@ -290,8 +324,11 @@ internal class QuickRingNativeView(
             val bloomAlpha = ((1f - bloomProgress) * 0.45f * 255f).roundToInt().coerceIn(0, 255)
             bloomPaint.color = withAlpha(accentColor, bloomAlpha)
             bloomPaint.strokeWidth = (2.2f * (1f - bloomProgress * 0.45f)) * density
-            canvas.drawCircle(cx, cy, discRadius + extraRadius, bloomPaint)
+            canvas.drawCircle(cx, cy, discRadius * inflationScale + extraRadius, bloomPaint)
         }
+
+        canvas.save()
+        canvas.scale(inflationScale, inflationScale, cx, cy)
 
         // Solid circular backdrop so the ring reads cleanly over any app or wallpaper
         discPaint.color = discColor
@@ -337,6 +374,8 @@ internal class QuickRingNativeView(
         val baseline = cy - (fm.ascent + fm.descent) / 2f
         val centerText = if (isSaveSelected) QuickRingPresets.SAVE_LABEL else currentPreset.displayLabel
         canvas.drawText(centerText, cx, baseline, textPaint)
+
+        canvas.restore()
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -345,12 +384,14 @@ internal class QuickRingNativeView(
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 holdResetAnimator?.cancel()
+                deflateAnimator?.cancel()
                 downRawX = event.rawX
                 downRawY = event.rawY
                 isDragging = false
                 confirmedDuringGesture = false
                 cancelledDuringGesture = false
                 holdProgress = 0f
+                inflationScale = 1f
                 gestureMachine.onPointerDown()
                 ringHandler.removeCallbacks(holdTickRunnable)
                 ringHandler.postDelayed(holdTickRunnable, 16L)
