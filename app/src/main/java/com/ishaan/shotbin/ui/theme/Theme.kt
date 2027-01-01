@@ -68,11 +68,11 @@ val ShotBinShapes = Shapes(
 )
 
 @Composable
-fun resolveIsDarkTheme(themeMode: ThemeMode): Boolean = when (themeMode) {
-    ThemeMode.SYSTEM -> isSystemInDarkTheme()
-    ThemeMode.LIGHT -> false
-    ThemeMode.DARK -> true
-}
+fun resolveIsDarkTheme(themeMode: ThemeMode): Boolean =
+    OverlayThemeResolver.resolveEffectiveIsDark(
+        mode = themeMode,
+        systemIsDark = isSystemInDarkTheme()
+    )
 
 /**
  * Centralized Material 3 Expressive theme entry point for ShotBin.

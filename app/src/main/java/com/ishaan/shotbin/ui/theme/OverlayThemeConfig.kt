@@ -131,14 +131,7 @@ data class OverlayThemeConfig(
     }
 
     fun hasSameVisualValuesAs(other: OverlayThemeConfig): Boolean =
-        preset == other.preset &&
-            requestedMode == other.requestedMode &&
-            effectiveIsDark == other.effectiveIsDark &&
-            isDynamic == other.isDynamic &&
-            primary == other.primary &&
-            surface == other.surface &&
-            surfaceContainerHigh == other.surfaceContainerHigh &&
-            onSurface == other.onSurface
+        this == other.copy(revision = revision)
 
     companion object {
         fun fromColorScheme(
