@@ -82,21 +82,22 @@ class OverlayThemeProvider(
         val previousNight = systemIsDarkFlow.value
         systemIsDarkFlow.value = isNight
 
-        // If user selected MATERIAL_YOU and night mode flipped, re-resolve immediately even
-        // if DataStore preferences did not emit.
+        // Re-resolve synchronously whenever Android's night mode flips while System mode is active
+        // (applies to both curated presets and Material You dynamic palettes).
         val current = _themeConfig.value
-        if (current.preset == ThemePreset.MATERIAL_YOU &&
-            (current.requestedMode == ThemeMode.SYSTEM && isNight != previousNight)
-        ) {
-            val updated = OverlayThemeResolver.resolve(
+        if (current.requestedMode == ThemeMode.SYSTEM && isNight != previousNight) {
+            val candidate = OverlayThemeResolver.resolve(
                 context = context,
                 preset = current.preset,
                 requestedMode = current.requestedMode,
                 systemIsDark = isNight,
-                revision = revisionCounter.incrementAndGet()
+                revision = revisionCounter.get()
             )
-            _themeConfig.value = updated
-            onConfigChanged(updated)
+            if (!current.hasSameVisualValuesAs(candidate)) {
+                val updated = candidate.copy(revision = revisionCounter.incrementAndGet())
+                _themeConfig.value = updated
+                onConfigChanged(updated)
+            }
         }
     }
 }
