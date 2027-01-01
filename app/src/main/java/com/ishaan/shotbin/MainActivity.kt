@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -317,7 +318,8 @@ class MainActivity : ComponentActivity() {
             }
 
             val isDarkTheme = resolveIsDarkTheme(uiState.preferences.themeMode)
-            DisposableEffect(isDarkTheme) {
+            val configuration = LocalConfiguration.current
+            DisposableEffect(isDarkTheme, configuration.uiMode) {
                 enableEdgeToEdge(
                     statusBarStyle = if (isDarkTheme) {
                         SystemBarStyle.dark(AndroidColor.TRANSPARENT)
