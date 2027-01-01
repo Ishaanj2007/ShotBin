@@ -891,7 +891,7 @@ fun SettingsScreen(
                                 shape = ShotBinTokens.ControlShape,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                                 modifier = Modifier
-                                    .heightIn(min = 40.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("settings_add_custom_preset")
                             ) {
                                 Icon(

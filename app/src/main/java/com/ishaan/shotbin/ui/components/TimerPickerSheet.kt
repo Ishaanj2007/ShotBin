@@ -339,7 +339,7 @@ fun TimerPickerBottomSheet(
                                 },
                                 contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
                                 modifier = Modifier
-                                    .heightIn(min = 36.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("clear_timer_button")
                             ) {
                                 Text("Clear", style = MaterialTheme.typography.labelMedium)
