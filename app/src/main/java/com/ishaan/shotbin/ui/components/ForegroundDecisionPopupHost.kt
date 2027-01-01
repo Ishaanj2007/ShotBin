@@ -74,8 +74,18 @@ fun ForegroundDecisionPopupHost(
     var progress by remember(state.entity.mediaStoreId) { mutableFloatStateOf(1f) }
     var showCustomEditor by remember(state.entity.mediaStoreId) { mutableStateOf(false) }
     var customMinutes by remember(state.entity.mediaStoreId) { mutableIntStateOf(60) }
-    var quickRingState by remember(state.entity.mediaStoreId) {
-        mutableStateOf(QuickRingSelectionState.initial(state.entity.mediaStoreId))
+    var quickRingState by remember(
+        state.entity.mediaStoreId,
+        state.timerChoicesMillis,
+        state.defaultTimerMillis
+    ) {
+        mutableStateOf(
+            QuickRingSelectionState.initial(
+                mediaStoreId = state.entity.mediaStoreId,
+                timerChoicesMillis = state.timerChoicesMillis,
+                defaultTimerMillis = state.defaultTimerMillis
+            )
+        )
     }
     var ringDismissedAfterConfirm by remember(state.entity.mediaStoreId) { mutableStateOf(false) }
     val context = LocalContext.current

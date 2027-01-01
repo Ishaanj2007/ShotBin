@@ -213,7 +213,7 @@ fun QuickRing(
         ),
         label = "quickRingHoldProgress"
     )
-    val totalPresets = QuickRingPresets.availablePresets().size.coerceAtLeast(1)
+    val totalPresets = QuickRingPresets.fromDurations(emptyList()).size.coerceAtLeast(1)
     val targetPresetFraction = (QuickRingPresets.indexOf(selectedPreset) + 1).toFloat() / totalPresets.toFloat()
     val animatedPresetFraction by animateFloatAsState(
         targetValue = targetPresetFraction,

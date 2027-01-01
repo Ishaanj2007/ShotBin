@@ -93,7 +93,6 @@ import com.ishaan.shotbin.data.preferences.ItemsDeletedCountingRule
 import com.ishaan.shotbin.data.preferences.SwipeAction
 import com.ishaan.shotbin.data.preferences.OverlayLayoutStyle
 import com.ishaan.shotbin.data.preferences.PopupTimeoutBehaviour
-import com.ishaan.shotbin.data.preferences.QuickRingPresets
 import com.ishaan.shotbin.data.preferences.ThemeMode
 import com.ishaan.shotbin.data.preferences.ThemePreset
 import com.ishaan.shotbin.data.preferences.TimerPresets
@@ -869,109 +868,6 @@ fun SettingsScreen(
                                     },
                                     modifier = Modifier.testTag("settings_default_custom")
                                 )
-                            }
-
-                            ShotBinInsetDivider()
-
-                            // Read-only Quick Ring preset sequence driven directly from QuickRingPresets
-                            val isQuickRingActive = preferences.overlayLayoutStyle == OverlayLayoutStyle.QUICK_RING
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("settings_quick_ring_presets_info"),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "Quick Ring timer presets",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-                                    ShotBinCountPill(
-                                        text = if (isQuickRingActive) "Active" else "Quick Ring",
-                                        containerColor = if (isQuickRingActive) {
-                                            MaterialTheme.colorScheme.primaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.surfaceContainerHigh
-                                        },
-                                        contentColor = if (isQuickRingActive) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        }
-                                    )
-                                }
-                                Text(
-                                    text = "First tap stops the 5s auto-Keep countdown. Hold (~1s) on any option to apply it immediately.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Text(
-                                    text = QuickRingPresets.cycleSummary(),
-                                    style = TimerMonoStyle,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Surface(
-                                    shape = ShotBinTokens.CompactCardShape,
-                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        QuickRingPresets.cycleSteps().forEach { step ->
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                ) {
-                                                    Text(
-                                                        text = "${step.order}.",
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                    ShotBinCountPill(
-                                                        text = step.label,
-                                                        containerColor = if (step.isSaveAction) {
-                                                            MaterialTheme.colorScheme.primaryContainer
-                                                        } else {
-                                                            MaterialTheme.colorScheme.surfaceContainerHigh
-                                                        },
-                                                        contentColor = if (step.isSaveAction) {
-                                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                                        } else {
-                                                            MaterialTheme.colorScheme.onSurface
-                                                        }
-                                                    )
-                                                    if (step.isDefault) {
-                                                        Text(
-                                                            text = "Default",
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = MaterialTheme.colorScheme.primary
-                                                        )
-                                                    }
-                                                }
-                                                Text(
-                                                    text = step.holdActionLabel,
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
                             }
 
                             ShotBinInsetDivider()

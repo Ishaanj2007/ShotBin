@@ -524,6 +524,7 @@ open class OverlayPopupController(
                 buildQuickRingOnlyView(
                     entity = entity,
                     palette = palette,
+                    options = options,
                     params = params,
                     callbacks = callbacks
                 )
@@ -1770,10 +1771,15 @@ open class OverlayPopupController(
     private fun buildQuickRingOnlyView(
         entity: ScreenshotEntity,
         palette: OverlayPopupPalette,
+        options: OverlayPopupDisplayOptions,
         params: WindowManager.LayoutParams,
         callbacks: Callbacks
     ): View {
-        var quickRingState = QuickRingSelectionState.initial(entity.mediaStoreId)
+        var quickRingState = QuickRingSelectionState.initial(
+            mediaStoreId = entity.mediaStoreId,
+            timerChoicesMillis = options.timerChoicesMillis,
+            defaultTimerMillis = options.defaultTimerMillis
+        )
         var actionCommitted = false
         var startParamX = params.x
         var startParamY = params.y

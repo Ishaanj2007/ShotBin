@@ -49,13 +49,14 @@ internal class QuickRingNativeView(
     private val ringHandler = Handler(Looper.getMainLooper())
     private val gestureMachine = QuickRingGestureStateMachine(QuickRingPresets.HOLD_CONFIRM_DURATION_MILLIS)
 
-    private var currentPreset: QuickRingPreset = QuickRingPresets.defaultPreset
+    private var currentPreset: QuickRingPreset =
+        QuickRingPresets.fromDurations(emptyList()).first()
     private var isConfirmed: Boolean = false
     private var isSaveSelected: Boolean = false
     private var countdownVisible: Boolean = true
     private var holdProgress: Float = 0f
     private var countdownProgress: Float = 1f
-    private var animatedPresetFraction: Float = computePresetFraction(QuickRingPresets.defaultPreset)
+    private var animatedPresetFraction: Float = computePresetFraction(currentPreset)
     private var bloomProgress: Float = 0f
 
     private var presetAnimator: ValueAnimator? = null
@@ -220,8 +221,8 @@ internal class QuickRingNativeView(
     }
 
     private fun computePresetFraction(preset: QuickRingPreset): Float {
-        val totalPresets = QuickRingPresets.availablePresets().size.coerceAtLeast(1)
-        return (QuickRingPresets.indexOf(preset) + 1).toFloat() / totalPresets.toFloat()
+        val defaults = QuickRingPresets.fromDurations(emptyList())
+        return (QuickRingPresets.indexOf(preset, defaults) + 1).toFloat() / defaults.size.coerceAtLeast(1).toFloat()
     }
 
     private fun startConfirmationBloom() {

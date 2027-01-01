@@ -3,8 +3,8 @@ package com.ishaan.shotbin.data.preferences
 import androidx.compose.runtime.Immutable
 
 /**
- * Fixed expiry preset displayed inside ShotBin's circular [com.ishaan.shotbin.ui.components.overlay.QuickRing] control.
- * Custom durations are intentionally excluded from Quick Ring.
+ * Expiry preset displayed inside ShotBin's circular [com.ishaan.shotbin.ui.components.overlay.QuickRing] control.
+ * Derived dynamically from the user's active [TimerPresets.TimerCombinationPreset].
  */
 @Immutable
 data class QuickRingPreset(
@@ -15,23 +15,10 @@ data class QuickRingPreset(
 )
 
 /**
- * Read-only step descriptor derived directly from [QuickRingPresets] so Settings and UI
- * documentation never hardcode duplicate cycle sequences or hold-action descriptions.
- */
-@Immutable
-data class QuickRingCycleStep(
-    val order: Int,
-    val label: String,
-    val holdActionLabel: String,
-    val isSaveAction: Boolean = false,
-    val isDefault: Boolean = false
-)
-
-/**
- * Action produced when the user holds Quick Ring for ~1 second on any of the five options.
+ * Action produced when the user holds Quick Ring for ~1 second on any option.
  */
 sealed interface QuickRingHoldAction {
-    /** Hold on `1h`, `6h`, `12h`, or `24h`: schedule that exact expiry immediately. */
+    /** Hold on a duration option: schedule that exact expiry immediately. */
     data class ScheduleDuration(val preset: QuickRingPreset) : QuickRingHoldAction
 
     /** Hold on `SAVE`: permanently Keep the screenshot in Saved with no expiry timer. */
@@ -39,23 +26,28 @@ sealed interface QuickRingHoldAction {
 }
 
 /**
- * Per-screenshot selection & interaction state bound strictly to a single [mediaStoreId].
+ * Per-screenshot selection & interaction state bound strictly to a single [mediaStoreId]
+ * and the currently active timer preset combination ([availablePresets]).
  *
- * Cycle order (starting at default `24h`):
- * `24h → 1h → 6h → 12h → SAVE → 24h`
+ * Cycle order for active 3-duration combination `[d1, d2, d3]`:
+ * `d1 → d2 → d3 → SAVE → d1`
  *
  * Rules:
- * - New screenshots start at `24h` with [isManualMode] = `false` and the 5s auto-Keep active.
- * - First tap sets [isManualMode] = `true` (stops auto-Keep immediately) and moves to `1h`.
- * - Holding (~1s) works on **all five options**:
- *   - Holding a duration (`1h`, `6h`, `12h`, `24h`) schedules that duration immediately.
+ * - Initial selection uses the configured default duration if it belongs to [availablePresets],
+ *   otherwise falls back to the first duration in [availablePresets].
+ * - First tap sets [isManualMode] = `true` (stops the 5s auto-Keep countdown) and advances.
+ * - Holding (~1s) works on every option:
+ *   - Holding a duration schedules that exact duration immediately.
  *   - Holding `SAVE` permanently Keeps the screenshot in Saved (no expiry timer).
- * - Tapping `SAVE` does NOT save; it wraps back to `24h`.
+ * - Tapping `SAVE` does NOT save; it wraps back to the first duration in [availablePresets].
  */
 @Immutable
 data class QuickRingSelectionState(
     val mediaStoreId: Long,
-    val selectedPreset: QuickRingPreset = QuickRingPresets.defaultPreset,
+    val availablePresets: List<QuickRingPreset> = QuickRingPresets.fromDurations(
+        TimerPresets.defaultCombination.durations
+    ),
+    val selectedPreset: QuickRingPreset = availablePresets.first(),
     val confirmedPreset: QuickRingPreset? = null,
     val isManualMode: Boolean = false,
     val isSaveSelected: Boolean = false,
@@ -70,23 +62,21 @@ data class QuickRingSelectionState(
 
     /**
      * Enters manual mode (cancelling auto-Keep) and advances one step through:
-     * `24h → 1h → 6h → 12h → SAVE → 24h`.
+     * `d1 → d2 → d3 → SAVE → d1`.
      */
     fun cycleNext(): QuickRingSelectionState {
         if (isSaved) return this
-        val cycleOrder = QuickRingPresets.durationCycleOrder()
-        if (cycleOrder.isEmpty()) return copy(isManualMode = true)
+        if (availablePresets.isEmpty()) return copy(isManualMode = true)
         return if (isSaveSelected) {
-            // Tapping SAVE does NOT save; wraps back to the starting default (24h).
+            // Tapping SAVE does NOT save; wraps back to the first duration in the active combination.
             copy(
-                selectedPreset = cycleOrder.first(),
+                selectedPreset = availablePresets.first(),
                 isManualMode = true,
                 isSaveSelected = false
             )
         } else {
-            val idx = cycleOrder.indexOfFirst { it.id == selectedPreset.id }
-            if (idx == cycleOrder.lastIndex) {
-                // Reached end of durations (12h) -> enter SAVE.
+            val idx = availablePresets.indexOfFirst { it.id == selectedPreset.id }
+            if (idx == availablePresets.lastIndex) {
                 copy(
                     isManualMode = true,
                     isSaveSelected = true
@@ -94,7 +84,7 @@ data class QuickRingSelectionState(
             } else {
                 val nextIndex = if (idx < 0) 0 else idx + 1
                 copy(
-                    selectedPreset = cycleOrder[nextIndex],
+                    selectedPreset = availablePresets[nextIndex],
                     isManualMode = true,
                     isSaveSelected = false
                 )
@@ -110,8 +100,8 @@ data class QuickRingSelectionState(
         if (isHolding == holding || isSaved) this else copy(isHolding = holding)
 
     /**
-     * Executes the hold action for whichever option is currently selected (any of the 4 durations
-     * or `SAVE`). Returns `null` if this screenshot has already been decided/saved.
+     * Executes the hold action for whichever option is currently selected (any duration
+     * in the active combination or `SAVE`). Returns `null` if already decided/saved.
      */
     fun tryExecuteHoldAction(): Pair<QuickRingSelectionState, QuickRingHoldAction>? {
         if (isSaved) return null
@@ -128,124 +118,77 @@ data class QuickRingSelectionState(
         return nextState to action
     }
 
-    fun resetForScreenshot(newMediaStoreId: Long): QuickRingSelectionState =
-        if (newMediaStoreId == mediaStoreId) {
+    fun resetForScreenshot(
+        newMediaStoreId: Long,
+        timerChoicesMillis: List<Long> = availablePresets.map { it.durationMillis },
+        defaultTimerMillis: Long? = null
+    ): QuickRingSelectionState =
+        if (newMediaStoreId == mediaStoreId &&
+            availablePresets.map { it.durationMillis } == QuickRingPresets.fromDurations(timerChoicesMillis).map { it.durationMillis }
+        ) {
             this
         } else {
-            initial(newMediaStoreId)
+            initial(
+                mediaStoreId = newMediaStoreId,
+                timerChoicesMillis = timerChoicesMillis,
+                defaultTimerMillis = defaultTimerMillis
+            )
         }
 
     companion object {
-        fun initial(mediaStoreId: Long): QuickRingSelectionState = QuickRingSelectionState(
-            mediaStoreId = mediaStoreId,
-            selectedPreset = QuickRingPresets.defaultPreset,
-            confirmedPreset = null,
-            isManualMode = false,
-            isSaveSelected = false,
-            isHolding = false,
-            isSaved = false
-        )
+        fun initial(
+            mediaStoreId: Long,
+            timerChoicesMillis: List<Long> = TimerPresets.defaultCombination.durations,
+            defaultTimerMillis: Long? = null
+        ): QuickRingSelectionState {
+            val presets = QuickRingPresets.fromDurations(timerChoicesMillis)
+            val initialPreset = defaultTimerMillis
+                ?.let { target -> presets.firstOrNull { it.durationMillis == target } }
+                ?: presets.first()
+            return QuickRingSelectionState(
+                mediaStoreId = mediaStoreId,
+                availablePresets = presets,
+                selectedPreset = initialPreset,
+                confirmedPreset = null,
+                isManualMode = false,
+                isSaveSelected = false,
+                isHolding = false,
+                isSaved = false
+            )
+        }
     }
 }
 
 /**
- * Single centralized source of truth for Quick Ring's four fixed expiry presets plus `SAVE`.
+ * Helper object converting the active [TimerPresets.TimerCombinationPreset] durations into
+ * Quick Ring options. Holds NO separate hardcoded duration list.
  */
 object QuickRingPresets {
-    const val DEFAULT_PRESET_ID = "24h"
     const val SAVE_LABEL = "SAVE"
     const val HOLD_CONFIRM_DURATION_MILLIS: Long = 1_000L
 
-    val presets: List<QuickRingPreset> = listOf(
-        QuickRingPreset(
-            id = "1h",
-            durationMillis = TimerPresets.ONE_HOUR_MILLIS,
-            displayLabel = TimerPresets.formatDuration(TimerPresets.ONE_HOUR_MILLIS)
-        ),
-        QuickRingPreset(
-            id = "6h",
-            durationMillis = TimerPresets.SIX_HOURS_MILLIS,
-            displayLabel = TimerPresets.formatDuration(TimerPresets.SIX_HOURS_MILLIS)
-        ),
-        QuickRingPreset(
-            id = "12h",
-            durationMillis = TimerPresets.TWELVE_HOURS_MILLIS,
-            displayLabel = TimerPresets.formatDuration(TimerPresets.TWELVE_HOURS_MILLIS)
-        ),
-        QuickRingPreset(
-            id = "24h",
-            durationMillis = TimerPresets.TWENTY_FOUR_HOURS_MILLIS,
-            displayLabel = TimerPresets.formatDuration(TimerPresets.TWENTY_FOUR_HOURS_MILLIS)
-        )
-    )
-
-    val defaultPreset: QuickRingPreset =
-        presets.first { it.id == DEFAULT_PRESET_ID }
-
-    fun availablePresets(): List<QuickRingPreset> =
-        presets.filter { it.isAvailable }
-
     /**
-     * Quick Ring tap order starting at `24h` so the first tap always goes to `1h` and `SAVE`
-     * appears at the end after cycling through all four durations:
-     * `24h → 1h → 6h → 12h (→ SAVE → 24h)`.
+     * Converts the active combination's durations into [QuickRingPreset] options, preserving
+     * order and falling back to [TimerPresets.defaultCombination] only when empty/invalid.
      */
-    fun durationCycleOrder(): List<QuickRingPreset> {
-        val available = availablePresets()
-        if (available.isEmpty()) return emptyList()
-        val defaultIdx = available.indexOfFirst { it.id == DEFAULT_PRESET_ID }.coerceAtLeast(0)
-        return available.subList(defaultIdx, available.size) + available.subList(0, defaultIdx)
-    }
-
-    /**
-     * Full user-facing tap sequence derived directly from [durationCycleOrder] plus [SAVE_LABEL].
-     * Keeping this centralised avoids duplicated hardcoded preset lists across Settings and overlay UI.
-     */
-    fun cycleSteps(): List<QuickRingCycleStep> {
-        val durationSteps = durationCycleOrder().mapIndexed { index, preset ->
-            QuickRingCycleStep(
-                order = index + 1,
-                label = preset.displayLabel,
-                holdActionLabel = "Schedule expiry",
-                isSaveAction = false,
-                isDefault = preset.id == DEFAULT_PRESET_ID
+    fun fromDurations(durationsMillis: List<Long>): List<QuickRingPreset> {
+        val valid = durationsMillis
+            .filter { it >= TimerPresets.MIN_DURATION_MILLIS }
+            .distinct()
+            .take(3)
+            .ifEmpty { TimerPresets.defaultCombination.durations }
+        return valid.map { ms ->
+            val label = TimerPresets.formatDuration(ms)
+            QuickRingPreset(
+                id = label,
+                durationMillis = ms,
+                displayLabel = label
             )
         }
-        val saveStep = QuickRingCycleStep(
-            order = durationSteps.size + 1,
-            label = SAVE_LABEL,
-            holdActionLabel = "Keep permanently",
-            isSaveAction = true,
-            isDefault = false
-        )
-        return durationSteps + saveStep
     }
 
-    /**
-     * Concise single-line representation of the wrap-around tap sequence:
-     * `24h → 1h → 6h → 12h → SAVE → 24h`.
-     */
-    fun cycleSummary(): String {
-        val steps = cycleSteps()
-        if (steps.isEmpty()) return ""
-        val first = steps.first().label
-        return (steps.map { it.label } + first).joinToString(" → ")
-    }
-
-    fun findById(id: String?): QuickRingPreset? =
-        if (id.isNullOrBlank()) null else presets.firstOrNull { it.id == id }
-
-    fun indexOf(preset: QuickRingPreset): Int =
-        availablePresets().indexOfFirst { it.id == preset.id }.takeIf { it >= 0 } ?: presets.indexOf(defaultPreset)
-
-    /**
-     * Advances to the next available duration preset, wrapping around after the fourth choice.
-     */
-    fun nextPreset(current: QuickRingPreset): QuickRingPreset {
-        val list = availablePresets()
-        if (list.isEmpty()) return defaultPreset
-        val currentIndex = list.indexOfFirst { it.id == current.id }
-        val nextIndex = if (currentIndex == -1) 0 else (currentIndex + 1) % list.size
-        return list[nextIndex]
-    }
+    fun indexOf(
+        preset: QuickRingPreset,
+        presets: List<QuickRingPreset> = fromDurations(TimerPresets.defaultCombination.durations)
+    ): Int = presets.indexOfFirst { it.id == preset.id }.takeIf { it >= 0 } ?: 0
 }
