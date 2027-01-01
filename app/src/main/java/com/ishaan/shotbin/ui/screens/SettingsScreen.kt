@@ -1,6 +1,7 @@
 package com.ishaan.shotbin.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -38,8 +39,10 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.FolderCopy
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
@@ -73,10 +76,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -315,63 +320,97 @@ fun SettingsScreen(
                     }
                 }
 
-                // SECTION 2: Appearance (consumes existing theme system directly)
+                // SECTION 2: Appearance (collapsible dropdown, consumes existing theme system directly)
+                var appearanceExpanded by rememberSaveable { mutableStateOf(false) }
+                val chevronRotation by animateFloatAsState(
+                    targetValue = if (appearanceExpanded) 180f else 0f,
+                    label = "appearanceChevronRotation"
+                )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ShotBinSectionHeader(
-                        title = "Appearance",
-                        trailing = {
-                            ShotBinCountPill(
-                                text = preferences.themePreset.displayName,
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                        }
-                    )
-                    Text(
-                        text = "Pick light or dark mode separately from your accent color palette.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
+                    ShotBinSectionHeader(title = "Appearance")
                     ShotBinSurfaceCard {
-                        Column(
+                        ListItem(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(ShotBinTokens.CardPadding),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                .heightIn(min = 56.dp)
+                                .clickable { appearanceExpanded = !appearanceExpanded }
+                                .testTag("settings_appearance_toggle"),
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            leadingContent = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Palette,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            headlineContent = {
                                 Text(
-                                    text = "Mode",
+                                    text = "Appearance & themes",
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
-                                ExpressiveConnectedButtonGroup(
-                                    options = ThemeMode.entries.map { mode ->
-                                        ConnectedGroupOption(
-                                            value = mode,
-                                            label = mode.label,
-                                            testTag = "theme_${mode.name.lowercase()}"
-                                        )
-                                    },
-                                    selectedValue = preferences.themeMode,
-                                    onSelect = onSetThemeMode
+                            },
+                            supportingContent = {
+                                Text(
+                                    text = "${preferences.themeMode.label} · ${preferences.themePreset.displayName}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = if (appearanceExpanded) "Collapse appearance" else "Expand appearance",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.rotate(chevronRotation)
                                 )
                             }
+                        )
+                        AnimatedVisibility(visible = appearanceExpanded) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                ShotBinInsetDivider()
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(ShotBinTokens.CardPadding),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        Text(
+                                            text = "Mode",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        ExpressiveConnectedButtonGroup(
+                                            options = ThemeMode.entries.map { mode ->
+                                                ConnectedGroupOption(
+                                                    value = mode,
+                                                    label = mode.label,
+                                                    testTag = "theme_${mode.name.lowercase()}"
+                                                )
+                                            },
+                                            selectedValue = preferences.themeMode,
+                                            onSelect = onSetThemeMode
+                                        )
+                                    }
 
-                            ShotBinInsetDivider(modifier = Modifier.padding(horizontal = 0.dp))
+                                    ShotBinInsetDivider(modifier = Modifier.padding(horizontal = 0.dp))
 
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    text = "Color theme",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                ThemeGalleryGrid(
-                                    selectedPreset = preferences.themePreset,
-                                    themeMode = preferences.themeMode,
-                                    onSelectPreset = onSetThemePreset
-                                )
+                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Text(
+                                            text = "Color theme",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface
+                                        )
+                                        ThemeGalleryGrid(
+                                            selectedPreset = preferences.themePreset,
+                                            themeMode = preferences.themeMode,
+                                            onSelectPreset = onSetThemePreset
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
