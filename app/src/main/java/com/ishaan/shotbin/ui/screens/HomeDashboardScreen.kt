@@ -237,19 +237,14 @@ private fun HomeDashboardHeader(
                 .clip(ShotBinTokens.ControlShape)
                 .clickable(onClick = onBrandTap)
                 .heightIn(min = 48.dp)
-                .padding(end = 8.dp)
+                .padding(start = 4.dp, end = 8.dp)
                 .semantics {
                     contentDescription = "ShotBin Home"
                     role = Role.Button
                 }
                 .testTag("home_brand_button"),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            com.ishaan.shotbin.ui.components.ShotBinBrandLogo(
-                size = 40.dp,
-                contentDescription = "ShotBin logo"
-            )
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
                     text = "ShotBin",
