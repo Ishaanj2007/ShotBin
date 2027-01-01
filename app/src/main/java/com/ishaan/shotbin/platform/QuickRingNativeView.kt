@@ -132,10 +132,17 @@ internal class QuickRingNativeView(
     private var isDragging = false
     private var confirmedDuringGesture = false
     private var cancelledDuringGesture = false
+    private var activeGestureGeneration = 0
+    private var runningTickGeneration = -1
 
     private val holdTickRunnable = object : Runnable {
         override fun run() {
-            if (!isAttachedToWindow || isDragging || confirmedDuringGesture || cancelledDuringGesture) return
+            if (!isAttachedToWindow ||
+                isDragging ||
+                confirmedDuringGesture ||
+                cancelledDuringGesture ||
+                runningTickGeneration != activeGestureGeneration
+            ) return
             val outcome = gestureMachine.onAdvance(16L)
             holdProgress = gestureMachine.holdProgress
             inflationScale = if (ValueAnimator.areAnimatorsEnabled()) {
@@ -226,6 +233,7 @@ internal class QuickRingNativeView(
     }
 
     fun cancelForDismissOrSwitch() {
+        activeGestureGeneration++
         cancelledDuringGesture = true
         isDragging = false
         ringHandler.removeCallbacks(holdTickRunnable)
@@ -235,6 +243,7 @@ internal class QuickRingNativeView(
         bloomAnimator?.cancel()
         bloomProgress = 0f
         gestureMachine.reset()
+        hapticProgression.reset()
         holdProgress = 0f
         inflationScale = 1f
         invalidate()
@@ -397,6 +406,7 @@ internal class QuickRingNativeView(
                 cancelledDuringGesture = false
                 holdProgress = 0f
                 inflationScale = 1f
+                runningTickGeneration = ++activeGestureGeneration
                 gestureMachine.onPointerDown()
                 hapticProgression.reset()
                 if (hapticProgression.nextPulseForProgress(0f) == QuickRingHapticProgression.Pulse.START) {
@@ -427,7 +437,9 @@ internal class QuickRingNativeView(
                 return true
             }
             MotionEvent.ACTION_UP -> {
+                activeGestureGeneration++
                 ringHandler.removeCallbacks(holdTickRunnable)
+                hapticProgression.reset()
                 if (isDragging) {
                     isDragging = false
                     onDragEnd()
@@ -458,8 +470,10 @@ internal class QuickRingNativeView(
     override fun performClick(): Boolean = super.performClick()
 
     private fun cancelActiveGesture() {
+        activeGestureGeneration++
         cancelledDuringGesture = true
         ringHandler.removeCallbacks(holdTickRunnable)
+        hapticProgression.reset()
         gestureMachine.onCancel()
         animateHoldProgressToIdle()
     }

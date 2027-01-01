@@ -261,6 +261,7 @@ fun QuickRing(
             bloomJob?.cancel()
             bloomJob = null
             gestureMachine.reset()
+            hapticProgression.reset()
             internalHoldProgress = 0f
             isHolding = false
             currentOnHoldStateChange(false)
@@ -274,6 +275,7 @@ fun QuickRing(
         bloomJob = null
         bloomProgress.snapTo(0f)
         gestureMachine.reset()
+        hapticProgression.reset()
         internalHoldProgress = 0f
         isHolding = false
         currentOnHoldStateChange(false)
@@ -362,10 +364,12 @@ fun QuickRing(
             }
             .pointerInput(itemKey, holdDurationMillis, holdToConfirmEnabled) {
                 val slopPx = viewConfiguration.touchSlop
+                var gestureGeneration = 0
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     down.consume()
                     val startPos = down.position
+                    val activeGeneration = ++gestureGeneration
 
                     holdJob?.cancel()
                     gestureMachine.onPointerDown()
@@ -388,12 +392,12 @@ fun QuickRing(
                         holdJob = scope.launch {
                             while (true) {
                                 delay(stepMs)
-                                if (gestureItemKey != itemKey) break
+                                if (gestureItemKey != itemKey || activeGeneration != gestureGeneration || cancelledDuringGesture) break
                                 val outcome = gestureMachine.onAdvance(stepMs)
                                 val nextProgress = gestureMachine.holdProgress
                                 internalHoldProgress = nextProgress
                                 if (outcome == QuickRingGestureStateMachine.Outcome.HOLD_CONFIRM) {
-                                    if (gestureItemKey != itemKey || cancelledDuringGesture) break
+                                    if (gestureItemKey != itemKey || activeGeneration != gestureGeneration || cancelledDuringGesture) break
                                     confirmedDuringGesture = true
                                     internalHoldProgress = 1f
                                     view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
@@ -409,6 +413,7 @@ fun QuickRing(
                                     currentOnConfirm()
                                     break
                                 } else if (!cancelledDuringGesture && nextProgress > 0f &&
+                                    activeGeneration == gestureGeneration &&
                                     hapticProgression.nextPulseForProgress(nextProgress) != null
                                 ) {
                                     view.performHapticFeedback(HapticFeedbackConstants.SEGMENT_FREQUENT_TICK)
@@ -445,8 +450,10 @@ fun QuickRing(
                             change.consume()
                         }
                     } finally {
+                        gestureGeneration++
                         holdJob?.cancel()
                         holdJob = null
+                        hapticProgression.reset()
                         isHolding = false
                         currentOnHoldStateChange(false)
                         if (!cancelledDuringGesture) {
