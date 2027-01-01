@@ -67,6 +67,11 @@ class UpdateCheckWorker(
                 }
                 Result.success()
             }
+            is UpdateCheckResult.UpToDate,
+            is UpdateCheckResult.NoReleasePublished -> {
+                container.updateNotificationManager.cancelUpdateNotification()
+                Result.success()
+            }
             is UpdateCheckResult.NetworkError -> {
                 // Best-effort retry with exponential backoff up to 2 attempts; never tight-loop
                 if (runAttemptCount < 2) Result.retry() else Result.success()
