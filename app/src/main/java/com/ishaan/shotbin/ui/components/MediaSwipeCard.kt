@@ -499,7 +499,7 @@ fun MediaSwipeCard(
                         val activeFeedbackKind = when (previewDirection) {
                             SwipePreviewDirection.LEFT -> resolveSwipeFeedbackKind(swipeLeftAction)
                             SwipePreviewDirection.RIGHT -> resolveSwipeFeedbackKind(swipeRightAction)
-                            SwipePreviewDirection.DOWN_DEFAULT_TIMER -> SwipeFeedbackKind.NONE
+                            SwipePreviewDirection.DOWN_DEFAULT_TIMER -> SwipeFeedbackKind.TIMER_YELLOW
                             SwipePreviewDirection.NONE -> SwipeFeedbackKind.NONE
                         }
                         val gradientAlpha = computeSwipeFeedbackAlpha(activeProgress)
@@ -511,8 +511,7 @@ fun MediaSwipeCard(
                         }
 
                         if (previewDirection != SwipePreviewDirection.NONE &&
-                            (activeFeedbackKind == SwipeFeedbackKind.SAVE_GREEN ||
-                                activeFeedbackKind == SwipeFeedbackKind.DELETE_RED) &&
+                            activeFeedbackKind != SwipeFeedbackKind.NONE &&
                             gradientAlpha > 0f
                         ) {
                             val gradientColor = resolveSwipeFeedbackColor(

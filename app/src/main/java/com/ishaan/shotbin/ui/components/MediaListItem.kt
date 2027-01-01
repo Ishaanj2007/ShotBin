@@ -280,16 +280,12 @@ fun MediaListItem(
                 val alignment = if (currentOffset > 0f) Alignment.CenterStart else Alignment.CenterEnd
                 val feedbackKind = resolveSwipeFeedbackKind(action)
                 val feedbackEdge = if (currentOffset > 0f) SwipeFeedbackEdge.LEFT else SwipeFeedbackEdge.RIGHT
-                val rowGradientColor = if (feedbackKind == SwipeFeedbackKind.SAVE_GREEN ||
-                    feedbackKind == SwipeFeedbackKind.DELETE_RED
-                ) {
+                val rowGradientColor = if (feedbackKind != SwipeFeedbackKind.NONE) {
                     resolveSwipeFeedbackColor(feedbackKind, MaterialTheme.colorScheme)
                 } else {
                     bgColor
                 }
-                val rowGradientAlpha = if (feedbackKind == SwipeFeedbackKind.SAVE_GREEN ||
-                    feedbackKind == SwipeFeedbackKind.DELETE_RED
-                ) {
+                val rowGradientAlpha = if (feedbackKind != SwipeFeedbackKind.NONE) {
                     computeSwipeFeedbackAlpha(progress, maxAlpha = 0.48f)
                 } else {
                     0.45f + (0.55f * progress)
