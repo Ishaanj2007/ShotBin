@@ -555,7 +555,13 @@ fun MediaSwipeCard(
                                 Surface(
                                     shape = ShotBinTokens.PillShape,
                                     color = pillVisuals.bg,
-                                    shadowElevation = 3.dp
+                                    shadowElevation = 3.dp,
+                                    modifier = Modifier.graphicsLayer {
+                                        val pillScale = 0.92f + (0.08f * activeProgress)
+                                        scaleX = pillScale
+                                        scaleY = pillScale
+                                        alpha = 0.45f + (0.55f * activeProgress)
+                                    }
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -1102,7 +1108,14 @@ fun DeletedSwipeDeckCard(
                                     shape = ShotBinTokens.PillShape,
                                     color = pillBg,
                                     shadowElevation = 3.dp,
-                                    modifier = Modifier.testTag(pillTag)
+                                    modifier = Modifier
+                                        .graphicsLayer {
+                                            val pillScale = 0.92f + (0.08f * deletedProgress)
+                                            scaleX = pillScale
+                                            scaleY = pillScale
+                                            alpha = 0.45f + (0.55f * deletedProgress)
+                                        }
+                                        .testTag(pillTag)
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
@@ -1403,13 +1416,13 @@ internal fun SwipeDirectionHintStrip(
     }
 }
 
-private enum class DragAxis {
+internal enum class DragAxis {
     NONE,
     HORIZONTAL,
     VERTICAL_DOWN
 }
 
-private fun classifySwipeDirection(
+internal fun classifySwipeDirection(
     dx: Float,
     dy: Float,
     thresholdPx: Float,
@@ -1537,7 +1550,7 @@ private fun DirectionHintChip(
     }
 }
 
-private enum class SwipePreviewDirection {
+internal enum class SwipePreviewDirection {
     NONE,
     LEFT,
     RIGHT,
