@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Positive 18dp inset keeps the complete shotbin_logo artwork inside Android's
+         adaptive icon safe zone (72dp visible inner box on the 108dp canvas) without
+         cropping or modifying the original artwork. -->
     <item
-        android:bottom="-10dp"
+        android:bottom="18dp"
         android:drawable="@drawable/shotbin_logo"
-        android:left="-10dp"
-        android:right="-10dp"
-        android:top="-10dp" />
+        android:left="18dp"
+        android:right="18dp"
+        android:top="18dp" />
 </layer-list>
