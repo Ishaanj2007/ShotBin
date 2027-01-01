@@ -886,7 +886,7 @@ private fun InboxFilterBar(
                 onClick = { onSelectFilter(filter) },
                 shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
                 modifier = Modifier
-                    .heightIn(min = 40.dp)
+                    .heightIn(min = 48.dp)
                     .testTag(tag)
             ) {
                 Text(
@@ -929,7 +929,7 @@ private fun TrashFilterBar(
                 onClick = { onSelectFilter(filter) },
                 shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
                 modifier = Modifier
-                    .heightIn(min = 40.dp)
+                    .heightIn(min = 48.dp)
                     .testTag(tag)
             ) {
                 Text(

@@ -449,7 +449,7 @@ fun MediaListItem(
                                     contentColor = semantic.onKeptContainer
                                 ),
                                 modifier = Modifier
-                                    .heightIn(min = 38.dp)
+                                    .heightIn(min = 48.dp)
                                     .testTag("deleted_restore_${item.id}")
                             ) {
                                 Text(
