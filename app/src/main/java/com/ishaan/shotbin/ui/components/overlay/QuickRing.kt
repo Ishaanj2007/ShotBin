@@ -336,24 +336,29 @@ fun QuickRing(
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 contentDescription = if (isSaveSelected) {
-                    "Save with ${selectedPreset.displayLabel} timer"
+                    "Save permanently without a timer"
                 } else {
                     "Expiry timer ${selectedPreset.displayLabel}"
                 }
                 stateDescription = if (isSaveSelected) {
-                    "Save selected. Tap for 1h, hold to save with ${selectedPreset.displayLabel}."
+                    "Save selected. Tap to cycle timer options, hold to keep permanently."
                 } else if (isConfirmed) {
                     "Confirmed ${selectedPreset.displayLabel}"
                 } else {
-                    "Selected ${selectedPreset.displayLabel}. Tap to cycle."
+                    "Selected ${selectedPreset.displayLabel}. Tap to cycle, hold to schedule."
                 }
                 onClick(label = "Next option") {
                     currentOnCycle()
                     true
                 }
                 customActions = if (holdToConfirmEnabled) {
+                    val actionLabel = if (isSaveSelected) {
+                        "Save permanently"
+                    } else {
+                        "Schedule ${selectedPreset.displayLabel} timer"
+                    }
                     listOf(
-                        CustomAccessibilityAction(label = "Save with ${selectedPreset.displayLabel}") {
+                        CustomAccessibilityAction(label = actionLabel) {
                             currentOnConfirm()
                             true
                         }

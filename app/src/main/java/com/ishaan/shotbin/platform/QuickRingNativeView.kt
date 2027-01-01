@@ -307,11 +307,11 @@ internal class QuickRingNativeView(
 
     private fun updateContentDescription() {
         contentDescription = if (isSaveSelected) {
-            "Save with ${currentPreset.displayLabel} timer. Tap for 1h, hold to save, drag to move."
+            "Save permanently without a timer. Tap to cycle timer options, hold to keep, drag to move."
         } else if (isConfirmed) {
             "Quick Ring ${currentPreset.displayLabel}, confirmed. Drag to move."
         } else {
-            "Quick Ring ${currentPreset.displayLabel}. Tap to cycle, drag to move."
+            "Quick Ring ${currentPreset.displayLabel}. Tap to cycle, hold to schedule, drag to move."
         }
     }
 
