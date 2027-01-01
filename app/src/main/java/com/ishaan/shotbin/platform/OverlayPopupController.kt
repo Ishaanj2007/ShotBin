@@ -47,7 +47,10 @@ import com.ishaan.shotbin.ui.theme.semanticColorsFrom
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlin.concurrent.thread
+import java.lang.ref.WeakReference
+import java.util.concurrent.Executors
+import java.util.concurrent.Future
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -299,6 +302,14 @@ open class OverlayPopupController(
 
     @Volatile
     private var liveThemeApplier: ((OverlayPopupPalette) -> Unit)? = null
+
+    private val thumbExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "ShotBinPopupThumb").apply { isDaemon = true }
+    }
+    private val thumbLoadGeneration = AtomicLong(0L)
+
+    @Volatile
+    private var activeThumbFuture: Future<*>? = null
 
     private fun animatorDurationScale(): Float = runCatching {
         Settings.Global.getFloat(
@@ -2056,6 +2067,9 @@ open class OverlayPopupController(
     }
 
     private fun removeCurrentViewImmediately() {
+        thumbLoadGeneration.incrementAndGet()
+        activeThumbFuture?.cancel(true)
+        activeThumbFuture = null
         activeTimer?.cancel()
         activeTimer = null
         timerPausedForSelection = false
@@ -2071,19 +2085,36 @@ open class OverlayPopupController(
 
     private fun loadPreviewThumbAsync(uriString: String, targetView: ImageView) {
         if (uriString.isBlank() || uriString.startsWith("shotbin://")) return
-        thread(name = "ShotBinPopupThumb", isDaemon = true) {
-            val bitmap = decodePreviewThumb(uriString)
-            if (bitmap != null) {
+        val generation = thumbLoadGeneration.incrementAndGet()
+        activeThumbFuture?.cancel(true)
+        val viewRef = WeakReference(targetView)
+        activeThumbFuture = runCatching {
+            thumbExecutor.submit {
+                if (Thread.currentThread().isInterrupted || generation != thumbLoadGeneration.get()) {
+                    return@submit
+                }
+                val bitmap = decodePreviewThumb(uriString) ?: return@submit
+                if (Thread.currentThread().isInterrupted || generation != thumbLoadGeneration.get()) {
+                    if (!bitmap.isRecycled) bitmap.recycle()
+                    return@submit
+                }
                 mainHandler.post {
-                    if (currentView != null && targetView.isAttachedToWindow) {
-                        targetView.clearColorFilter()
-                        targetView.setPadding(0, 0, 0, 0)
-                        targetView.scaleType = ImageView.ScaleType.CENTER_CROP
-                        targetView.setImageBitmap(bitmap)
+                    val view = viewRef.get()
+                    if (generation == thumbLoadGeneration.get() &&
+                        currentView != null &&
+                        view != null &&
+                        view.isAttachedToWindow
+                    ) {
+                        view.clearColorFilter()
+                        view.setPadding(0, 0, 0, 0)
+                        view.scaleType = ImageView.ScaleType.CENTER_CROP
+                        view.setImageBitmap(bitmap)
+                    } else if (!bitmap.isRecycled) {
+                        bitmap.recycle()
                     }
                 }
             }
-        }
+        }.getOrNull()
     }
 
     private fun decodePreviewThumb(uriString: String): Bitmap? {
