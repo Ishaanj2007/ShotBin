@@ -40,10 +40,14 @@ class UpdateNotificationManager(
     }
 
     fun hasNotificationPermission(): Boolean {
-        return ContextCompat.checkSelfPermission(
+        val granted = ContextCompat.checkSelfPermission(
             context,
             Manifest.permission.POST_NOTIFICATIONS
         ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) return false
+        return runCatching {
+            NotificationManagerCompat.from(context).areNotificationsEnabled()
+        }.getOrDefault(false)
     }
 
     /**
@@ -68,10 +72,11 @@ class UpdateNotificationManager(
 
         val notification = NotificationCompat.Builder(context, CHANNEL_UPDATES)
             .setSmallIcon(R.drawable.ic_shotbin_notification)
-            .setContentTitle("ShotBin update available")
-            .setContentText("Version ${update.normalizedVersion} is ready to download. See what's new.")
+            .setContentTitle("ShotBin v${update.normalizedVersion} available")
+            .setContentText("A new version is ready to download. Tap to see what's new.")
             .setContentIntent(contentPending)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
             .build()

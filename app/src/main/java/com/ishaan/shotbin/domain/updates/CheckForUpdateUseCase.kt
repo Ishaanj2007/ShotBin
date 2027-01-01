@@ -30,6 +30,23 @@ class CheckForUpdateUseCase(
 ) {
     companion object {
         const val AUTO_CHECK_INTERVAL_MILLIS: Long = 24L * 60L * 60L * 1000L
+
+        /**
+         * Determines whether [remoteTag] should post a notification given [lastNotifiedTag].
+         *
+         * Uses semantic version comparison so equivalent tags (e.g. `v1.3.0` vs `1.3.0`) and
+         * older/equal tags never generate duplicate notifications.
+         */
+        fun shouldNotifyForVersion(remoteTag: String, lastNotifiedTag: String?): Boolean {
+            if (lastNotifiedTag.isNullOrBlank()) return true
+            val parsedRemote = VersionComparator.parse(remoteTag)
+            val parsedLast = VersionComparator.parse(lastNotifiedTag)
+            return if (parsedRemote != null && parsedLast != null) {
+                parsedRemote > parsedLast
+            } else {
+                lastNotifiedTag != remoteTag
+            }
+        }
     }
 
     suspend operator fun invoke(trigger: UpdateCheckTrigger): UpdateCheckResult {
@@ -105,7 +122,7 @@ class CheckForUpdateUseCase(
                     UpdateCheckTrigger.BACKGROUND_WORKER -> false
                 }
                 val shouldPostNotification = trigger == UpdateCheckTrigger.BACKGROUND_WORKER &&
-                    stored.lastNotifiedTag != info.tagName
+                    shouldNotifyForVersion(info.tagName, stored.lastNotifiedTag)
 
                 UpdateCheckResult.UpdateAvailable(
                     update = info,
