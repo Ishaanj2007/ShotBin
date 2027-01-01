@@ -378,6 +378,12 @@ fun SettingsScreen(
                 // SECTION 2: Media sources
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ShotBinSectionHeader(title = "Media sources")
+                    Text(
+                        text = "Choose which folders ShotBin watches for new screenshots.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
                     ShotBinSurfaceCard {
                         val lostAccessCount = folderSources.count { !it.hasAccess }
                         ListItem(
@@ -663,6 +669,12 @@ fun SettingsScreen(
                 // SECTION 3: Cleanup behaviour (timers, deletion mode, swipe gestures, counting rule)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ShotBinSectionHeader(title = "Cleanup behaviour")
+                    Text(
+                        text = "Configure timers, automatic timeout behaviour, deletion mode, and swipe actions.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
                     ShotBinSurfaceCard {
                         // Global default timer
                         Column(
@@ -1066,6 +1078,12 @@ fun SettingsScreen(
                 // SECTION 3: Behaviour (Media access, Scan now, Detection diagnostics)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ShotBinSectionHeader(title = "Screenshot detection & diagnostics")
+                    Text(
+                        text = "Manage photo access for automatic detection, run a manual scan, or inspect recent detection events.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
                     ShotBinSurfaceCard {
                         PermissionListItem(
                             icon = Icons.Rounded.PhotoLibrary,
@@ -1143,6 +1161,12 @@ fun SettingsScreen(
                 // SECTION 4: Notifications
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ShotBinSectionHeader(title = "Notifications")
+                    Text(
+                        text = "Used for background monitoring status, fallback screenshot prompts, and update alerts.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
                     ShotBinSurfaceCard {
                         PermissionListItem(
                             icon = Icons.Rounded.Notifications,
