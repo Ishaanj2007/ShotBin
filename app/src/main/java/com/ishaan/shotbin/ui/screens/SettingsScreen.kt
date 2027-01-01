@@ -224,7 +224,91 @@ fun SettingsScreen(
                     .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                // SECTION 1: Appearance (consumes existing theme system directly)
+                // SECTION 1: Overlay Layout (moved to top for quick discovery)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ShotBinSectionHeader(
+                        title = "Overlay layout",
+                        trailing = {
+                            ShotBinCountPill(
+                                text = preferences.overlayLayoutStyle.displayName,
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    )
+                    Text(
+                        text = "Choose how the screenshot prompt looks. Changes apply to the next newly captured screenshot.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                    OverlayLayoutSelector(
+                        selectedStyle = preferences.overlayLayoutStyle,
+                        themeConfig = overlayThemeConfig,
+                        onSelectStyle = onSetOverlayLayoutStyle
+                    )
+                    ShotBinSurfaceCard {
+                        PermissionListItem(
+                            icon = Icons.Rounded.Layers,
+                            title = "Overlay popup",
+                            status = if (permissionHealth.overlayGranted) "Enabled" else "Optional (off)",
+                            granted = permissionHealth.overlayGranted,
+                            actionLabel = "Configure",
+                            onClick = onOpenOverlaySettings
+                        )
+                        ShotBinInsetDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(ShotBinTokens.CardPadding),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilledTonalButton(
+                                onClick = onTestPopup,
+                                shape = ShotBinTokens.ControlShape,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("settings_test_popup_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Visibility,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Test popup", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        if (preferences.hasSavedPopupPosition || preferences.hasSavedQuickRingPosition) {
+                            ShotBinInsetDivider()
+                            ListItem(
+                                modifier = Modifier
+                                    .clickable(onClick = onResetPopupPosition)
+                                    .testTag("settings_reset_popup_position"),
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                                leadingContent = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CenterFocusStrong,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary
+                                    )
+                                },
+                                headlineContent = {
+                                    Text("Reset popup position", style = MaterialTheme.typography.titleSmall)
+                                },
+                                supportingContent = {
+                                    Text(
+                                        text = "Return the floating popup and Quick Ring to their default positions.",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+
+                // SECTION 2: Appearance (consumes existing theme system directly)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ShotBinSectionHeader(
                         title = "Appearance",
@@ -968,25 +1052,9 @@ fun SettingsScreen(
                     }
                 }
 
-                // SECTION 3b: Screenshot Overlay -> Layout Style
+                // SECTION 3: Behaviour (Media access, Scan now, Detection diagnostics)
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ShotBinSectionHeader(title = "Screenshot overlay · Layout style")
-                    Text(
-                        text = "Choose how the screenshot decision popup looks. Changes apply to the next newly displayed popup.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-                    OverlayLayoutSelector(
-                        selectedStyle = preferences.overlayLayoutStyle,
-                        themeConfig = overlayThemeConfig,
-                        onSelectStyle = onSetOverlayLayoutStyle
-                    )
-                }
-
-                // SECTION 4: Permissions & about
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ShotBinSectionHeader(title = "Permissions & about")
+                    ShotBinSectionHeader(title = "Screenshot detection & diagnostics")
                     ShotBinSurfaceCard {
                         PermissionListItem(
                             icon = Icons.Rounded.PhotoLibrary,
@@ -1005,52 +1073,17 @@ fun SettingsScreen(
                             onClick = onRequestMediaPermission
                         )
                         ShotBinInsetDivider()
-                        PermissionListItem(
-                            icon = Icons.Rounded.Notifications,
-                            title = "Notifications",
-                            status = if (permissionHealth.notificationsGranted) "Allowed" else "Disabled",
-                            granted = permissionHealth.notificationsGranted,
-                            actionLabel = if (permissionHealth.notificationsGranted) "Allowed" else "Enable",
-                            onClick = onRequestNotificationPermission
-                        )
-                        ShotBinInsetDivider()
-                        PermissionListItem(
-                            icon = Icons.Rounded.Layers,
-                            title = "Overlay popup",
-                            status = if (permissionHealth.overlayGranted) "Enabled" else "Optional (off)",
-                            granted = permissionHealth.overlayGranted,
-                            actionLabel = "Configure",
-                            onClick = onOpenOverlaySettings
-                        )
-                        ShotBinInsetDivider()
-
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(ShotBinTokens.CardPadding),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            FilledTonalButton(
-                                onClick = onTestPopup,
-                                shape = ShotBinTokens.ControlShape,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .heightIn(min = 48.dp)
-                                    .testTag("settings_test_popup_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Visibility,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Test popup", maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
                             OutlinedButton(
                                 onClick = onScanNow,
                                 shape = ShotBinTokens.ControlShape,
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .fillMaxWidth()
                                     .heightIn(min = 48.dp)
                                     .testTag("settings_scan_now_button")
                             ) {
@@ -1063,35 +1096,7 @@ fun SettingsScreen(
                                 Text("Scan now", maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-
-                        if (preferences.hasSavedPopupPosition) {
-                            ShotBinInsetDivider()
-                            ListItem(
-                                modifier = Modifier
-                                    .clickable(onClick = onResetPopupPosition)
-                                    .testTag("settings_reset_popup_position"),
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                                leadingContent = {
-                                    Icon(
-                                        imageVector = Icons.Rounded.CenterFocusStrong,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                },
-                                headlineContent = {
-                                    Text("Reset popup position", style = MaterialTheme.typography.titleSmall)
-                                },
-                                supportingContent = {
-                                    Text(
-                                        text = "Return the floating screenshot card to screen center.",
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                }
-                            )
-                        }
-
                         ShotBinInsetDivider()
-
                         ListItem(
                             modifier = Modifier
                                 .clickable { showDiagnosticsDialog = true }
@@ -1121,31 +1126,32 @@ fun SettingsScreen(
                                 )
                             }
                         )
+                    }
+                }
 
-                        ShotBinInsetDivider()
-
-                        ListItem(
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            headlineContent = {
-                                Text("Anonymous crash reports", style = MaterialTheme.typography.titleSmall)
+                // SECTION 4: Notifications
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ShotBinSectionHeader(title = "Notifications")
+                    ShotBinSurfaceCard {
+                        PermissionListItem(
+                            icon = Icons.Rounded.Notifications,
+                            title = "Notifications",
+                            status = if (permissionHealth.notificationsGranted) {
+                                "Allowed — monitoring status, fallback prompts & update alerts"
+                            } else {
+                                "Disabled — enable to receive fallback prompts & update alerts"
                             },
-                            supportingContent = {
-                                Text(
-                                    text = "Opt-in only. Never includes images or filenames.",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            },
-                            trailingContent = {
-                                Switch(
-                                    checked = preferences.anonymousCrashDiagnosticsEnabled,
-                                    onCheckedChange = onSetAnonymousCrashDiag,
-                                    modifier = Modifier.testTag("anon_crash_diag_switch")
-                                )
-                            }
+                            granted = permissionHealth.notificationsGranted,
+                            actionLabel = if (permissionHealth.notificationsGranted) "Allowed" else "Enable",
+                            onClick = onRequestNotificationPermission
                         )
+                    }
+                }
 
-                        ShotBinInsetDivider()
-
+                // SECTION 5: About & Updates
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ShotBinSectionHeader(title = "About & updates")
+                    ShotBinSurfaceCard {
                         // Clickable About ShotBin entry (dynamic BuildConfig version + live update badge)
                         val availableUpdate = updateState.availableUpdate
                         ListItem(
@@ -1191,6 +1197,26 @@ fun SettingsScreen(
                                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                     contentDescription = "Open About ShotBin",
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        )
+                        ShotBinInsetDivider()
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            headlineContent = {
+                                Text("Anonymous crash reports", style = MaterialTheme.typography.titleSmall)
+                            },
+                            supportingContent = {
+                                Text(
+                                    text = "Opt-in only. Never includes images or filenames.",
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            },
+                            trailingContent = {
+                                Switch(
+                                    checked = preferences.anonymousCrashDiagnosticsEnabled,
+                                    onCheckedChange = onSetAnonymousCrashDiag,
+                                    modifier = Modifier.testTag("anon_crash_diag_switch")
                                 )
                             }
                         )
