@@ -15,6 +15,19 @@ data class QuickRingPreset(
 )
 
 /**
+ * Read-only step descriptor derived directly from [QuickRingPresets] so Settings and UI
+ * documentation never hardcode duplicate cycle sequences or hold-action descriptions.
+ */
+@Immutable
+data class QuickRingCycleStep(
+    val order: Int,
+    val label: String,
+    val holdActionLabel: String,
+    val isSaveAction: Boolean = false,
+    val isDefault: Boolean = false
+)
+
+/**
  * Action produced when the user holds Quick Ring for ~1 second on any of the five options.
  */
 sealed interface QuickRingHoldAction {
@@ -182,6 +195,41 @@ object QuickRingPresets {
         if (available.isEmpty()) return emptyList()
         val defaultIdx = available.indexOfFirst { it.id == DEFAULT_PRESET_ID }.coerceAtLeast(0)
         return available.subList(defaultIdx, available.size) + available.subList(0, defaultIdx)
+    }
+
+    /**
+     * Full user-facing tap sequence derived directly from [durationCycleOrder] plus [SAVE_LABEL].
+     * Keeping this centralised avoids duplicated hardcoded preset lists across Settings and overlay UI.
+     */
+    fun cycleSteps(): List<QuickRingCycleStep> {
+        val durationSteps = durationCycleOrder().mapIndexed { index, preset ->
+            QuickRingCycleStep(
+                order = index + 1,
+                label = preset.displayLabel,
+                holdActionLabel = "Schedule expiry",
+                isSaveAction = false,
+                isDefault = preset.id == DEFAULT_PRESET_ID
+            )
+        }
+        val saveStep = QuickRingCycleStep(
+            order = durationSteps.size + 1,
+            label = SAVE_LABEL,
+            holdActionLabel = "Keep permanently",
+            isSaveAction = true,
+            isDefault = false
+        )
+        return durationSteps + saveStep
+    }
+
+    /**
+     * Concise single-line representation of the wrap-around tap sequence:
+     * `24h → 1h → 6h → 12h → SAVE → 24h`.
+     */
+    fun cycleSummary(): String {
+        val steps = cycleSteps()
+        if (steps.isEmpty()) return ""
+        val first = steps.first().label
+        return (steps.map { it.label } + first).joinToString(" → ")
     }
 
     fun findById(id: String?): QuickRingPreset? =
