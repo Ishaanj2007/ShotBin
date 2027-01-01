@@ -261,13 +261,14 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(ShotBinTokens.CardPadding),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             FilledTonalButton(
                                 onClick = onTestPopup,
                                 shape = ShotBinTokens.ControlShape,
                                 modifier = Modifier
-                                    .weight(1f)
+                                    .fillMaxWidth()
                                     .heightIn(min = 48.dp)
                                     .testTag("settings_test_popup_button")
                             ) {
@@ -277,7 +278,11 @@ fun SettingsScreen(
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Test popup", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(
+                                    text = "Preview ${preferences.overlayLayoutStyle.displayName}",
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                         if (preferences.hasSavedPopupPosition || preferences.hasSavedQuickRingPosition) {
@@ -319,6 +324,12 @@ fun SettingsScreen(
                                 contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                         }
+                    )
+                    Text(
+                        text = "Pick light or dark mode separately from your accent color palette.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp)
                     )
                     ShotBinSurfaceCard {
                         Column(
