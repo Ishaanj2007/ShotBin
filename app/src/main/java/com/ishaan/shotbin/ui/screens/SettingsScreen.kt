@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
@@ -707,35 +708,80 @@ fun SettingsScreen(
                     }
                 }
 
-                // SECTION 3: Cleanup behaviour (timers, deletion mode, swipe gestures, counting rule)
+                // SECTION 3: Cleanup behaviour (collapsible dropdowns: timers/popup, deletion/gestures)
+                var cleanupExpanded by rememberSaveable { mutableStateOf(false) }
+                val cleanupChevronRotation by animateFloatAsState(
+                    targetValue = if (cleanupExpanded) 180f else 0f,
+                    label = "cleanupChevronRotation"
+                )
+                var deletionExpanded by rememberSaveable { mutableStateOf(false) }
+                val deletionChevronRotation by animateFloatAsState(
+                    targetValue = if (deletionExpanded) 180f else 0f,
+                    label = "deletionChevronRotation"
+                )
+                val activeCombination = preferences.activeTimerCombination
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ShotBinSectionHeader(title = "Cleanup behaviour")
-                    Text(
-                        text = "Configure timers, automatic timeout behaviour, deletion mode, and swipe actions.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
                     ShotBinSurfaceCard {
-                        // Global default timer
-                        Column(
+                        ListItem(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(ShotBinTokens.CardPadding),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            val activeCombination = preferences.activeTimerCombination
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                .heightIn(min = 56.dp)
+                                .clickable { cleanupExpanded = !cleanupExpanded }
+                                .testTag("settings_cleanup_toggle"),
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            leadingContent = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Timer,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            headlineContent = {
                                 Text(
-                                    text = "Timer preset combination",
+                                    text = "Timers & popup",
                                     style = MaterialTheme.typography.titleSmall
                                 )
+                            },
+                            supportingContent = {
                                 Text(
-                                    text = "Choose three expiry durations available when managing screenshots.",
+                                    text = "${activeCombination.name} · ${TimerPresets.formatDuration(preferences.defaultTimerMillis)} · ${preferences.popupTimeoutBehaviour.label}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = if (cleanupExpanded) "Collapse timers and popup" else "Expand timers and popup",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.rotate(cleanupChevronRotation)
                                 )
                             }
+                        )
+                        AnimatedVisibility(visible = cleanupExpanded) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                ShotBinInsetDivider()
+                                // Global default timer
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(ShotBinTokens.CardPadding),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = "Timer preset combination",
+                                            style = MaterialTheme.typography.titleSmall
+                                        )
+                                        Text(
+                                            text = "Choose three expiry durations available when managing screenshots.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
 
                             // Built-in & custom 3-duration combination cards
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -967,17 +1013,66 @@ fun SettingsScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
+                                }
+                            }
                         }
 
                         ShotBinInsetDivider()
 
-                        // Deletion mode
-                        Column(
+                        // Deletion mode, swipe actions, counting rule (collapsible)
+                        val deletionModeSummary = if (preferences.deletionMode == DeletionMode.MOVE_TO_TRASH) {
+                            "Android Trash"
+                        } else {
+                            "Permanent"
+                        }
+                        ListItem(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(ShotBinTokens.CardPadding),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
+                                .heightIn(min = 56.dp)
+                                .clickable { deletionExpanded = !deletionExpanded }
+                                .testTag("settings_deletion_toggle"),
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            leadingContent = {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            headlineContent = {
+                                Text(
+                                    text = "Deletion & swipe actions",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                            },
+                            supportingContent = {
+                                Text(
+                                    text = "$deletionModeSummary · ${preferences.swipeRightAction.label} / ${preferences.swipeLeftAction.label}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = if (deletionExpanded) "Collapse deletion and swipe actions" else "Expand deletion and swipe actions",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.rotate(deletionChevronRotation)
+                                )
+                            }
+                        )
+                        AnimatedVisibility(visible = deletionExpanded) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                ShotBinInsetDivider()
+                                // Deletion mode
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(ShotBinTokens.CardPadding),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
                             Text(
                                 text = "Android deletion mode",
                                 style = MaterialTheme.typography.titleSmall
@@ -1112,6 +1207,8 @@ fun SettingsScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = ShotBinTokens.CardPadding)
                             )
+                        }
+                            }
                         }
                     }
                 }
