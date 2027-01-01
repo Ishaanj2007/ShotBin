@@ -1,6 +1,7 @@
 package com.ishaan.shotbin.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,11 +45,14 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ishaan.shotbin.BuildConfig
+import com.ishaan.shotbin.R
 import com.ishaan.shotbin.data.updates.AppLinks
 import com.ishaan.shotbin.ui.UpdateUiState
 import com.ishaan.shotbin.ui.components.DeveloperCard
@@ -140,10 +145,14 @@ fun AboutScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        com.ishaan.shotbin.ui.components.ShotBinBrandLogo(
-                            size = 72.dp,
+                        Image(
+                            painter = painterResource(id = R.drawable.shotbin_logo),
                             contentDescription = "ShotBin logo",
-                            modifier = Modifier.testTag("about_brand_logo")
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .size(76.dp)
+                                .aspectRatio(1f)
+                                .testTag("about_brand_logo")
                         )
 
                         Column(
